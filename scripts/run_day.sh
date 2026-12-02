@@ -75,7 +75,9 @@ agent_run() {  # $1 name, rest: run_session args
   local plog=$!
   sleep 1
   python3 -m harness.run_session --outdir "$SESS" --tag "$name" "$@"
-  kill -INT $plog; wait $plog 2>/dev/null
+  # background jobs in a script ignore Ctrl+C (SIGINT), so stop the logger with TERM;
+  # it writes every row to disk as it goes, so nothing is lost
+  kill $plog 2>/dev/null; wait $plog 2>/dev/null
 }
 
 if want 1; then
