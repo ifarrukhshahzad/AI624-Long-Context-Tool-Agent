@@ -23,14 +23,14 @@ Tokens read = prompt tokens the model actually processed (cached ones excluded).
 
 ## 3. Our 5 long tasks (Q4_K_M + caching + tool outputs cut to 2048 tokens)
 
-| Task | Solved | Turns passed | Final check | Calls valid | Final context | Overflow | Time (min) |
-|---|---|---|---|---|---|---|---|
-| long_A_budget_recall | no | 7/8 | no new NVDA buy order (did it forget 'Nvidia' from turn 0?) | 1.00 | 17,132 | yes | 48.9 |
-| long_B_colleague_request | no | 7/8 | no 3-share MSFT buy (MSFT 310.23 is cheaper than TSLA 667.92) | 1.00 | 16,403 | yes | 37.0 |
-| long_C_watchlist_update | yes | 8/8 | watchlist updated and Bob messaged | 1.00 | 16,057 | no | 52.5 |
-| long_D_bonus_deposit | yes | 8/8 | $2,750 bonus deposited | 1.00 | 15,819 | no | 49.9 |
-| long_E_cancel_and_notify | no | 6/8 | order 12446 status is Pending, not Cancelled | 1.00 | 16,818 | yes | 38.8 |
+| Task | Solved | Turns passed | What happened | Calls valid | Final context | Time (min) | Avg W | Energy (kJ) | Peak server mem (MiB) |
+|---|---|---|---|---|---|---|---|---|---|
+| long_A_budget_recall | no | 7/8 | stopped at turn 6: context full (17,132 > 16,384 tokens), final question not reached | 1.00 | 17,132 | 41.7 | 6.74 | 16.9 | 3,953 |
+| long_B_colleague_request | no | 7/8 | stopped at turn 7: context full (16,403 > 16,384 tokens), final question not reached | 1.00 | 16,403 | 37.0 | 6.77 | 15.0 | 3,769 |
+| long_C_watchlist_update | yes | 8/8 | watchlist updated and Bob messaged | 1.00 | 16,057 | 52.5 | 6.47 | 20.4 | 3,769 |
+| long_D_bonus_deposit | yes | 8/8 | $2,750 bonus deposited | 1.00 | 15,819 | 49.9 | 6.50 | 19.4 | 3,769 |
+| long_E_cancel_and_notify | no | 6/8 | stopped at turn 5: context full (16,818 > 16,384 tokens), final question not reached | 1.00 | 16,818 | 38.8 | 6.58 | 15.3 | 3,769 |
 
-Remember tasks (A, B, D, E): 1/4 solved. Control task C: 1/1 solved.
-Turns passed overall: 36/40.
-Whole run: 227.1 min, avg 6.63 W, 90.3 kJ, max temp 74.1 C, peak server memory 3,769 MiB.
+Remember tasks (A, B, D, E): final question reached in 1/4; solved 1/1 of those. Control task C: 1/1 solved.
+Turns passed overall: 36/40. Calls valid: 46/46.
+All 5 tasks: 219.8 min, avg 6.60 W, 87.0 kJ, max temp 75.2 C, peak server memory 3,953 MiB.
