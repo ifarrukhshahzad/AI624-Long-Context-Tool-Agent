@@ -77,6 +77,51 @@ def power_stats(path):
             "max_temp": max(float(r["temp_c"]) for r in rows)}
 
 
+def power_window(path, start_s, end_s):
+    """Average W, joules and max temp between start_s and end_s (seconds from log start)."""
+    if not path or not os.path.exists(path):
+        return None
+    rows = [r for r in csv.DictReader(open(path)) if start_s <= float(r["t_s"]) <= end_s]
+    if len(rows) < 2:
+        return None
+    pts = [(float(r["t_s"]), float(r["power_w"])) for r in rows]
+    joules = sum((t2 - t1) * (p1 + p2) / 2 for (t1, p1), (t2, p2) in zip(pts, pts[1:]))
+    secs = pts[-1][0] - pts[0][0]
+    return {"avg_w": joules / secs, "secs": secs, "joules": joules,
+            "max_temp": max(float(r["temp_c"]) for r in rows)}
+
+
+def load_long_runs(tag):
+    """Our long tasks: the main run (all 5 tasks, one power log) plus any single-task
+    re-run (tag <tag>_<task id>, own power log), which replaces that task's result.
+    Tasks in the main run follow each other, so each task's power window is its
+    share of the log: the sum of the earlier tasks' wall times to that plus its own."""
+    main = load_run(tag)
+    if not main:
+        return []
+    out, start = [], 0.0
+    for s in main:
+        end = start + (s.get("wall_s") or 0)
+        item = {"s": s, "power": power_window(os.path.join(DAY, f"power_{tag}.csv"), start, end),
+                "mem": peak_mem_mib(tag), "rerun": False}
+        rerun_tag = f"{tag}_{s['task']}"
+        rerun = load_run(rerun_tag)
+        if rerun:
+            item = {"s": rerun[0], "power": power_stats(os.path.join(DAY, f"power_{rerun_tag}.csv")),
+                    "mem": peak_mem_mib(rerun_tag), "rerun": True}
+        out.append(item)
+        start = end
+    return out
+
+
+def what_happened(s):
+    if s.get("context_overflow"):
+        stop = len(s.get("turn_results", [])) - 1
+        return (f"stopped at turn {stop}: context full "
+                f"({s['final_context_tokens']:,} > 16,384 tokens), final question not reached")
+    return s["functional_check"]
+
+
 def peak_mem_mib(tag):
     path = os.path.join(DAY, f"mem_{tag}.txt")
     if not os.path.exists(path):
@@ -187,8 +232,9 @@ def fig_own_tasks(run):
     ax.bar(names, total, color="#E3E8EE", label="turns in task")
     ax.bar(names, passed, color=cols, label="turns passed")
     for i, s in enumerate(run):
-        ax.text(i, total[i] + 0.1, "solved" if s["session_success"] else "failed",
-                ha="center", va="bottom")
+        label = ("solved" if s["session_success"]
+                 else "context full" if s.get("context_overflow") else "failed")
+        ax.text(i, total[i] + 0.1, label, ha="center", va="bottom")
     ax.set_ylim(0, max(total) + 1.5)
     ax.set_title("Our 5 long tasks on Q4_K_M + caching + 2048-token tool outputs")
     ax.legend(loc="lower right")
@@ -262,30 +308,38 @@ def main():
 
     # 3. our 5 long tasks
     tag = "q4km_cache_cap2048"
-    run = load_run(tag)
-    p = power_stats(os.path.join(DAY, f"power_{tag}.csv"))
+    items = load_long_runs(tag)
     md.append("## 3. Our 5 long tasks (Q4_K_M + caching + tool outputs cut to 2048 tokens)\n")
-    if run:
-        md.append("| Task | Solved | Turns passed | Final check | Calls valid | Final context "
-                  "| Overflow | Time (min) |")
-        md.append("|---|---|---|---|---|---|---|---|")
-        for s in run:
-            md.append(f"| {s['task']} | {'yes' if s['session_success'] else 'no'} "
-                      f"| {s['turns_passed']}/{s['turns']} | {s['functional_check']} "
+    if items:
+        md.append("| Task | Solved | Turns passed | What happened | Calls valid | Final context "
+                  "| Time (min) | Avg W | Energy (kJ) | Peak server mem (MiB) |")
+        md.append("|---|---|---|---|---|---|---|---|---|---|")
+        for it in items:
+            s, p = it["s"], it["power"]
+            name = s["task"]
+            md.append(f"| {name} | {'yes' if s['session_success'] else 'no'} "
+                      f"| {s['turns_passed']}/{s['turns']} | {what_happened(s)} "
                       f"| {fmt(s['call_validity'], 2)} | {fmt(s['final_context_tokens'], 0)} "
-                      f"| {'yes' if s['context_overflow'] else 'no'} "
-                      f"| {fmt((s.get('wall_s') or 0) / 60)} |")
-        early = [s for s in run if s["task"].split("_")[1] in ("A", "B", "D", "E")]
-        ctrl = [s for s in run if s["task"].split("_")[1] == "C"]
-        md.append(f"\nRemember tasks (A, B, D, E): {sum(s['session_success'] for s in early)}"
-                  f"/{len(early)} solved. Control task C: "
-                  f"{sum(s['session_success'] for s in ctrl)}/{len(ctrl)} solved.")
-        md.append(f"Turns passed overall: {sum(s['turns_passed'] for s in run)}"
-                  f"/{sum(s['turns'] for s in run)}.")
-        if p:
-            md.append(f"Whole run: {fmt(p['secs'] / 60)} min, avg {fmt(p['avg_w'], 2)} W, "
-                      f"{fmt(p['joules'] / 1000)} kJ, max temp {fmt(p['max_temp'])} C, "
-                      f"peak server memory {fmt(peak_mem_mib(tag), 0)} MiB.")
+                      f"| {fmt((s.get('wall_s') or 0) / 60)} | {fmt(p['avg_w'] if p else None, 2)} "
+                      f"| {fmt(p['joules'] / 1000 if p else None)} | {fmt(it['mem'], 0)} |")
+        run = [it["s"] for it in items]
+        early = [x for x in run if x["task"].split("_")[1] in ("A", "B", "D", "E")]
+        reached = [x for x in early if not x.get("context_overflow")]
+        ctrl = [x for x in run if x["task"].split("_")[1] == "C"]
+        md.append(f"\nRemember tasks (A, B, D, E): final question reached in {len(reached)}"
+                  f"/{len(early)}; solved {sum(x['session_success'] for x in reached)}"
+                  f"/{len(reached)} of those. Control task C: "
+                  f"{sum(x['session_success'] for x in ctrl)}/{len(ctrl)} solved.")
+        md.append(f"Turns passed overall: {sum(x['turns_passed'] for x in run)}"
+                  f"/{sum(x['turns'] for x in run)}. Calls valid: "
+                  f"{sum(x['valid'] for x in run)}/{sum(x['calls'] for x in run)}.")
+        ps = [it["power"] for it in items if it["power"]]
+        if ps:
+            secs = sum(x["secs"] for x in ps)
+            joules = sum(x["joules"] for x in ps)
+            md.append(f"All 5 tasks: {fmt(secs / 60)} min, avg {fmt(joules / secs, 2)} W, "
+                      f"{fmt(joules / 1000)} kJ, max temp {fmt(max(x['max_temp'] for x in ps))} C, "
+                      f"peak server memory {fmt(max((it['mem'] or 0) for it in items), 0)} MiB.")
         fig_own_tasks(run)
     else:
         md.append("not run")

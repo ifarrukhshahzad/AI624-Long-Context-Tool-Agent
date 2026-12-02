@@ -97,6 +97,7 @@ def run_task(task_id, schemas, args, log):
     messages = []
     turn_results = []
     overflow = False
+    server_error = False
     totals = {"calls": 0, "valid": 0, "prompt_tokens": 0, "prefill_ms": 0.0,
               "decode_ms": 0.0, "tool_ms": 0.0, "llm_calls": 0, "cached_tokens": 0,
               "wall_s": 0.0}
@@ -125,7 +126,10 @@ def run_task(task_id, schemas, args, log):
                     rec["error"] = f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
                     log.write(json.dumps(rec) + "\n")
                     log.flush()
-                    overflow = True
+                    # only "exceeds the available context size" is a context overflow;
+                    # other errors (e.g. 503 while the model is still loading) are not
+                    overflow = "exceeds the available context" in rec["error"]
+                    server_error = True
                     print(f"  ! server error at turn {turn} step {step}: {rec['error'][:120]}")
                     break
                 text = out.pop("text")
@@ -170,7 +174,7 @@ def run_task(task_id, schemas, args, log):
         turn_results.append(ok)
         print(f"  turn {turn}: {'PASS' if ok else 'FAIL'}"
               + ("" if ok else f" (differs: {', '.join(diffs[:4])})"), flush=True)
-        if overflow:
+        if overflow or server_error:
             break
 
     final_prompt = render(messages, schemas)
@@ -192,6 +196,7 @@ def run_task(task_id, schemas, args, log):
         "session_success": success,
         "functional_check": check_msg,
         "context_overflow": overflow,
+        "server_error": server_error,
         "call_validity": round(totals["valid"] / totals["calls"], 3) if totals["calls"] else None,
         "final_context_chars": len(final_prompt),
         "final_context_tokens": count_tokens(args.server, final_prompt),

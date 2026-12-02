@@ -13,6 +13,7 @@
 # Usage (on the Pi, from the repo root, inside tmux):
 #   bash scripts/run_day.sh            # all steps
 #   STEPS="5 6" bash scripts/run_day.sh   # only some steps (e.g. to re-run)
+#   TASK=long_A_budget_recall STEPS=6 bash scripts/run_day.sh   # re-run one long task
 # Everything goes to results/day2/ (log: results/day2/run_day.log).
 
 set -u
@@ -124,9 +125,10 @@ fi
 
 if want 6; then
   say "STEP 6: our 5 long tasks, Q4_K_M + caching + tool outputs cut to 2048 tokens"
-  start_server "$Q4" q4km_cache_cap2048 && \
-    agent_run q4km_cache_cap2048 --split custom --cache --cap 2048
-  stop_server q4km_cache_cap2048
+  NAME=q4km_cache_cap2048; TARGS=(--split custom)
+  if [ -n "${TASK:-}" ]; then NAME="${NAME}_${TASK}"; TARGS=(--task "$TASK"); fi
+  start_server "$Q4" "$NAME" && agent_run "$NAME" "${TARGS[@]}" --cache --cap 2048
+  stop_server "$NAME"
 fi
 
 say "DONE. Results in $OUT"
