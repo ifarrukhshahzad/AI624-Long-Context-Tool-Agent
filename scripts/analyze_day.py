@@ -244,8 +244,10 @@ def main():
             md.append(f"| {label_md} | not run | | | | | | | | |")
             rows.append({"label": label, "run": False})
             continue
+        # llama-server's prompt_n (= prompt_tokens) already excludes the cached part:
+        # it is the number of tokens the model actually had to read
         cached = r.get("cached_tokens", 0) or 0
-        read = r["prompt_tokens"] - cached
+        read = r["prompt_tokens"]
         final = r["final_context_tokens"] or 0
         kj = p["joules"] / 1000 if p else None
         rows.append({"label": label, "run": True, "read": read, "final": final,
@@ -254,7 +256,7 @@ def main():
                   f"| {final:,} | {fmt(read / final if final else None)}x "
                   f"| {fmt(wall / 60 if wall else None)} | {fmt(p['avg_w'] if p else None, 2)} "
                   f"| {fmt(kj)} | {fmt(mem, 0)} |")
-    md.append("\nTokens read = prompt tokens the model had to process (prompt minus cached). "
+    md.append("\nTokens read = prompt tokens the model actually processed (cached ones excluded). "
               "Read / final = how many times the conversation was re-read.\n")
     fig_caching(rows)
 
