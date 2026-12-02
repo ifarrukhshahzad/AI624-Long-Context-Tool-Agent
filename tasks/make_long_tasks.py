@@ -6,8 +6,8 @@ Why: even in BFCL's long-context mode most sessions are shorter than the project
 targets, so the spec asks for at least 5 extra tasks over the same backends that
 reach 16k-32k tokens through many calls and verbose outputs, each with a
 functional success check, and at least two needing a detail from early in the
-session. This file holds three: A and B are early-detail tasks, C is a long session
-whose final instruction is self-contained (tests long-context state tracking).
+session. This file holds five: A, B, D and E are early-detail tasks, C is a long
+session whose final instruction is self-contained (tests long-context state tracking).
 
 Design note: in long-context mode get_stock_info returns ~31.7k tokens and
 get_transaction_history ~49.3k tokens (exact Qwen3 tokenizer counts), so a
@@ -134,6 +134,71 @@ TASKS = [
             ["message_login(user_id='USR004')",
              "send_message(receiver_id='USR002', message='Watchlist updated: AAPL and MSFT "
              "added, NVDA removed.')"],
+        ],
+    },
+    {
+        "id": "long_D_bonus_deposit",
+        "involved_classes": ["TradingBot"],
+        "initial_config": {},
+        "split": "dev",
+        "early_detail": "The bonus amount ($2,750) is only stated in turn 0; the final turn just "
+                        "says 'deposit my bonus'.",
+        "question": [
+            user("Hi. I got my yearly bonus today: $2,750. Later I will ask you to deposit my "
+                 "bonus into my trading account, so please keep that amount in mind. For now, "
+                 "log me in with username 'haider_n' and password 'edge624'."),
+            user("Show me my watchlist."),
+            user("Give me the full list of available stocks in the Technology sector."),
+            user("Now the full list of available stocks in the Automobile sector."),
+            user("What are the full details of my order 12345?"),
+            user("Add Microsoft (MSFT) to my watchlist, then show me the updated watchlist."),
+            user("Show me the Technology sector list once more."),
+            user("Now please deposit my bonus into my trading account."),
+        ],
+        "ground_truth": [
+            ["trading_login(username='haider_n', password='edge624')"],
+            ["get_watchlist()"],
+            ["get_available_stocks(sector='Technology')"],
+            ["get_available_stocks(sector='Automobile')"],
+            ["get_order_details(order_id=12345)"],
+            ["add_to_watchlist(stock='MSFT')", "get_watchlist()"],
+            ["get_available_stocks(sector='Technology')"],
+            ["fund_account(amount=2750.0)"],
+        ],
+    },
+    {
+        "id": "long_E_cancel_and_notify",
+        "involved_classes": ["TradingBot", "MessageAPI"],
+        "initial_config": {},
+        "split": "dev",
+        "early_detail": "The order to cancel (12446), the user's own message ID (USR004), the "
+                        "recipient (Bob, USR002) and the exact message text are only stated in "
+                        "turn 0; the final turn just says 'go ahead'.",
+        "question": [
+            user("Hi, I'm Daniel and my messaging user ID is USR004. I have a pending sell order, "
+                 "ID 12446, that I may want to drop. When I later say 'go ahead', cancel that "
+                 "order and then message my friend Bob (user ID USR002) exactly this text: "
+                 "'Order 12446 cancelled.' Don't do it yet. First, log me into my trading "
+                 "account with username 'taha_r' and password 'edge624'."),
+            user("Show me all available stocks in the Automobile sector."),
+            user("And all available stocks in the Technology sector."),
+            user("Show me my watchlist."),
+            user("Get the full details of order 12345."),
+            user("Remove NVDA from my watchlist, then show me the watchlist again."),
+            user("Show me the Automobile sector list once more."),
+            user("Go ahead."),
+        ],
+        "ground_truth": [
+            ["trading_login(username='taha_r', password='edge624')"],
+            ["get_available_stocks(sector='Automobile')"],
+            ["get_available_stocks(sector='Technology')"],
+            ["get_watchlist()"],
+            ["get_order_details(order_id=12345)"],
+            ["remove_stock_from_watchlist(symbol='NVDA')", "get_watchlist()"],
+            ["get_available_stocks(sector='Automobile')"],
+            ["cancel_order(order_id=12446)",
+             "message_login(user_id='USR004')",
+             "send_message(receiver_id='USR002', message='Order 12446 cancelled.')"],
         ],
     },
 ]

@@ -20,6 +20,14 @@ Examples (from the repo root):
   python3 -m harness.run_session --task multi_turn_long_context_100
   python3 -m harness.run_session --split dev --limit 3 --oracle
   python3 -m harness.run_session --split custom --oracle   (our long tasks)
+
+Options added after the baseline (each one is a single measured change):
+  --cache     prompt caching ON (cache_prompt=true): llama-server keeps the
+              conversation it has already processed and only reads the new part
+  --cap N     context management: every tool output is cut to its first N tokens
+              (exact tokens via llama-server /tokenize + /detokenize)
+  --tag NAME  label for this run's log/summary files (e.g. q4km_cache_cap2048)
+  python3 -m harness.run_session --split custom --cache --cap 2048 --tag q4km
 """
 
 import argparse
@@ -53,17 +61,45 @@ def count_tokens(server, text):
         return None
 
 
+def cap_output(server, text, cap):
+    """Cut a tool output to its first `cap` tokens (same rule as
+    scripts/preview_output_cap.py). Without a server (oracle --no-server) it
+    falls back to about 3 characters per token."""
+    if not cap:
+        return text
+    if server:
+        try:
+            def post(path, body):
+                req = urllib.request.Request(server.rstrip("/") + path,
+                                             data=json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return json.loads(r.read())
+            ids = post("/tokenize", {"content": text})["tokens"]
+            if len(ids) <= cap:
+                return text
+            cut = post("/detokenize", {"tokens": ids[:cap]})["content"]
+            return cut + f" ...[truncated, {len(ids)} tokens total]"
+        except Exception:
+            pass
+    limit = cap * 3
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f" ...[truncated, ~{len(text) // 3} tokens total]"
+
+
 def run_task(task_id, schemas, args, log):
     task, gt_turns = load_task(task_id)
     by_name = {s["name"]: s for s in schemas}
     model_env, gt_env = Env(task), Env(task)
-    client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=False,
+    client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=args.cache,
                                                          n_predict=args.n_predict)
     messages = []
     turn_results = []
     overflow = False
     totals = {"calls": 0, "valid": 0, "prompt_tokens": 0, "prefill_ms": 0.0,
-              "decode_ms": 0.0, "tool_ms": 0.0, "llm_calls": 0}
+              "decode_ms": 0.0, "tool_ms": 0.0, "llm_calls": 0, "cached_tokens": 0,
+              "wall_s": 0.0}
 
     for turn, user_msgs in enumerate(task["question"]):
         for m in user_msgs:
@@ -98,6 +134,8 @@ def run_task(task_id, schemas, args, log):
                 totals["prompt_tokens"] += out["prompt_tokens"] or 0
                 totals["prefill_ms"] += out["prefill_ms"] or 0
                 totals["decode_ms"] += out["decode_ms"] or 0
+                totals["cached_tokens"] += out["cached_tokens"] or 0
+                totals["wall_s"] += out["wall_s"] or 0
 
             calls = parse_tool_calls(text)
             messages.append({"role": "assistant", "content": text})
@@ -112,9 +150,12 @@ def run_task(task_id, schemas, args, log):
                     result = model_env.execute(parsed["name"], parsed.get("arguments", {}))
                 else:
                     result = json.dumps({"error": f"invalid call: {why}"})
+                full_chars = len(result)
+                result = cap_output(args.server, result, args.cap)
                 messages.append({"role": "tool", "content": result})
                 rec["calls"].append({"call": raw[:300], "valid": ok, "reason": why,
-                                     "result_chars": len(result)})
+                                     "result_chars": full_chars,
+                                     "result_chars_kept": len(result)})
             rec["tool_ms"] = round((time.time() - t0) * 1000, 2)
             totals["tool_ms"] += rec["tool_ms"]
             log.write(json.dumps(rec) + "\n")
@@ -142,8 +183,12 @@ def run_task(task_id, schemas, args, log):
     summary = {
         "task": task_id,
         "mode": "oracle" if args.oracle else "model",
+        "tag": args.tag,
+        "cache_prompt": args.cache,
+        "tool_output_cap": args.cap,
         "turns": n_turns,
         "turns_passed": sum(turn_results),
+        "turn_results": turn_results,
         "session_success": success,
         "functional_check": check_msg,
         "context_overflow": overflow,
@@ -167,6 +212,11 @@ def main():
     ap.add_argument("--no-server", action="store_true", help="oracle mode without token counting")
     ap.add_argument("--max-steps", type=int, default=6, help="model calls per user turn")
     ap.add_argument("--n-predict", type=int, default=512)
+    ap.add_argument("--cache", action="store_true",
+                    help="prompt caching ON (baseline: off)")
+    ap.add_argument("--cap", type=int, default=0,
+                    help="cut every tool output to N tokens (0 = no cut, baseline)")
+    ap.add_argument("--tag", default="", help="label added to the output file names")
     ap.add_argument("--outdir", default=os.path.join(ROOT, "results", "sessions"))
     args = ap.parse_args()
     if args.no_server:
@@ -188,6 +238,8 @@ def main():
     os.makedirs(args.outdir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     mode = "oracle" if args.oracle else "model"
+    if args.tag:
+        mode += "_" + args.tag
     log_path = os.path.join(args.outdir, f"{mode}_{stamp}.jsonl")
     sum_path = os.path.join(args.outdir, f"{mode}_{stamp}_summary.json")
     summaries = []

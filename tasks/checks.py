@@ -49,10 +49,29 @@ def check_long_C_watchlist_update(env):
     return True, "watchlist updated and Bob messaged"
 
 
+def check_long_D_bonus_deposit(env):
+    bal = env.instances["TradingBot"].account_info["balance"]
+    if abs(bal - 12750.0) > 0.01:
+        return False, f"balance is {bal:.2f}; depositing the $2,750 bonus should give 12750.00"
+    return True, "$2,750 bonus deposited"
+
+
+def check_long_E_cancel_and_notify(env):
+    order = _orders(env).get(12446, {})
+    if order.get("status") != "Cancelled":
+        return False, f"order 12446 status is {order.get('status')}, not Cancelled"
+    want = {"USR002": "Order 12446 cancelled."}
+    if want not in env.instances["MessageAPI"].inbox:
+        return False, "exact message to Bob (USR002) not found"
+    return True, "order 12446 cancelled and Bob messaged"
+
+
 CHECKS = {
     "long_A_budget_recall": check_long_A_budget_recall,
     "long_B_colleague_request": check_long_B_colleague_request,
     "long_C_watchlist_update": check_long_C_watchlist_update,
+    "long_D_bonus_deposit": check_long_D_bonus_deposit,
+    "long_E_cancel_and_notify": check_long_E_cancel_and_notify,
 }
 
 
