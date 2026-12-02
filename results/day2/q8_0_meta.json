@@ -1,0 +1,20 @@
+{
+  "name": "q8_0",
+  "model": "/home/edge/models/qwen3-1.7b-q8_0.gguf",
+  "model_bytes": 2165039776,
+  "llama_cpp_commit": "80d2c0c2c",
+  "settings": {
+    "model": "/home/edge/models/qwen3-1.7b-q8_0.gguf",
+    "name": "q8_0",
+    "prompts": "512,2048,8192",
+    "depths": "0,2048,8192",
+    "gen": 32,
+    "reps": 1,
+    "threads": 4,
+    "cooldown": 50.0,
+    "outdir": "/home/edge/AI624-Long-Context-Tool-Agent/results/day2",
+    "dry_run": false
+  },
+  "started": "2026-12-02T22:15:48",
+  "finished": "2026-12-02T22:36:04"
+}

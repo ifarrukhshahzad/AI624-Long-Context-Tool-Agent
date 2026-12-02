@@ -1,0 +1,4 @@
+-rw-rw-r-- 1 edge edge 4069679488 Nov 19 17:53 /home/edge/models/qwen3-1.7b-bf16.gguf
+-rw-rw-r-- 1 edge edge 4069679488 Nov 19 18:37 /home/edge/models/qwen3-1.7b-f16.gguf
+-rw-rw-r-- 1 edge edge 1282439840 Dec  2 18:04 /home/edge/models/qwen3-1.7b-q4_k_m.gguf
+-rw-rw-r-- 1 edge edge 2165039776 Dec  2 18:01 /home/edge/models/qwen3-1.7b-q8_0.gguf

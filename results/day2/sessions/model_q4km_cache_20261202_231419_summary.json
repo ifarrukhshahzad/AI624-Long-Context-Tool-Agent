@@ -1,0 +1,32 @@
+[
+  {
+    "task": "multi_turn_long_context_122",
+    "mode": "model",
+    "tag": "q4km_cache",
+    "cache_prompt": true,
+    "tool_output_cap": 0,
+    "turns": 4,
+    "turns_passed": 4,
+    "turn_results": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "session_success": true,
+    "functional_check": "no functional check (BFCL state check only)",
+    "context_overflow": false,
+    "call_validity": 1.0,
+    "final_context_chars": 23768,
+    "final_context_tokens": 5413,
+    "calls": 4,
+    "valid": 4,
+    "prompt_tokens": 5414,
+    "prefill_ms": 178800.432,
+    "decode_ms": 195461.245,
+    "tool_ms": 0.27,
+    "llm_calls": 8,
+    "cached_tokens": 30301,
+    "wall_s": 374.40299999999996
+  }
+]
