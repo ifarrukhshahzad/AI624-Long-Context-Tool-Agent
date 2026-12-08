@@ -43,9 +43,11 @@ configs/    tool_schemas.json (the 30 tools), bfcl_tasks.json (33 task ids, dev/
 harness/    the agent: prompt rendering, llama-server client, BFCL environments,
             call validity check, session runner (run_session.py)
 tasks/      our 5 long tasks (make_long_tasks.py -> long_tasks.json) and their checks
+lora/       LoRA: training data from the 25 dev tasks (make_lora_data.py -> train_dev.jsonl)
+            and the Colab notebook that trains the adapter and converts it to GGUF
 scripts/    benchmarks, power logger, server start, analysis, quantization pipeline
-results/    raw results: Nov 19 baseline in results/, Dec 2 work in results/day2/;
-            charts in results/figures/ and results/figures/day2/
+results/    raw results: Nov 19 baseline in results/, Dec 2 work in results/day2/,
+            final work in results/final/; charts in results/figures/{,day2/,final/}
 ```
 
 | Script | What it does |
@@ -60,6 +62,11 @@ results/    raw results: Nov 19 baseline in results/, Dec 2 work in results/day2
 | scripts/make_calib.py | calibration text for the imatrix (dev tasks only, never test tasks) |
 | scripts/run_day.sh | the Dec 2 pipeline: checks, imatrix, quantization, sweeps, agent runs |
 | scripts/analyze_day.py | tables (results/day2/summary.md) and charts for the Dec 2 runs |
+| harness/context.py | context management: short-reply rule, older turns shrunk, budget guard (run_session --ctx) |
+| scripts/run_final.sh | the final pipeline: KV-cache and thread sweeps, context management, Q8 vs Q4 accuracy, single-step study, LoRA |
+| scripts/analyze_final.py | tables (results/final/summary.md) and charts for the final runs |
+| lora/make_lora_data.py | LoRA training examples from the 25 dev tasks in the exact harness prompt format |
+| lora/AI624_G11_LoRA_Colab.ipynb | trains the LoRA adapter on a Colab GPU and exports it as GGUF |
 
 ## How to reproduce (on the Pi)
 
@@ -89,6 +96,15 @@ python3 -m harness.run_session --task multi_turn_long_context_122
 # Dec 2 pipeline (run inside tmux, about 6 hours) and its analysis
 bash scripts/run_day.sh
 python3 scripts/analyze_day.py
+
+# final pipeline (inside tmux): steps 1-7, then step 8 once the LoRA adapter
+# from Colab is in ~/models/qwen3-1.7b-lora-dev.gguf
+bash scripts/run_final.sh
+STEPS="8" bash scripts/run_final.sh
+python3 scripts/analyze_final.py
+
+# LoRA training data (already in the repo; rebuild with)
+python3 lora/make_lora_data.py --tokenizer ~/models/Qwen3-1.7B/tokenizer.json
 ```
 
 `python3 -m harness.run_session --split custom --oracle --no-server` replays the correct answers

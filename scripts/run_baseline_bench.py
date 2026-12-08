@@ -92,7 +92,7 @@ def run_test(args, label, bench_args):
     json_path = os.path.join(args.outdir, f"{tag}.json")
     power_path = os.path.join(args.outdir, f"{tag}_power.csv")
     cmd = [BENCH, "-m", args.model, "-t", str(args.threads),
-           "-r", str(args.reps), "-o", "json"] + bench_args
+           "-r", str(args.reps), "-o", "json"] + bench_args + args.extra.split()
     print(f"\n[{label}] {' '.join(cmd)}", flush=True)
     if args.dry_run:
         return None
@@ -154,6 +154,8 @@ def main():
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--cooldown", type=float, default=50.0, help="start each test below this C")
     ap.add_argument("--outdir", default="results")
+    ap.add_argument("--extra", default="",
+                    help="extra llama-bench flags, e.g. \"-fa 1 -ctk q8_0 -ctv q8_0\"")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     args.model = os.path.expanduser(args.model)

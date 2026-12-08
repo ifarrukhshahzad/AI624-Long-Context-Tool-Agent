@@ -53,9 +53,9 @@ def tool_block(schemas):
     )
 
 
-def render(messages, schemas):
+def render(messages, schemas, system_text=SYSTEM_TEXT):
     """messages: list of {"role": user|assistant|tool, "content": str}"""
-    out = [f"<|im_start|>system\n{SYSTEM_TEXT}\n\n{tool_block(schemas)}<|im_end|>\n"]
+    out = [f"<|im_start|>system\n{system_text}\n\n{tool_block(schemas)}<|im_end|>\n"]
     i = 0
     while i < len(messages):
         m = messages[i]
