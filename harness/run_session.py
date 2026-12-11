@@ -175,6 +175,7 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             totals["wall_s"] += out["wall_s"] or 0
 
         calls = parse_tool_calls(text)
+        rec["text"] = text[:2000]
         messages.append({"role": "assistant", "content": text, "turn": turn})
         rec["n_calls"] = len(calls)
         rec["calls"] = []
@@ -204,7 +205,7 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
 
 def start_turn(messages, turn, user_msgs, args, ops):
     """Shrink the previous turn (context management), then add the user message(s)."""
-    if args.ctx and turn > 0:
+    if args.ctx and turn > 0 and not getattr(args, "no_shrink", False):
         ctxm.compact_turn(messages, turn - 1, ops, args.ctx_tool, args.ctx_reply)
     for m in user_msgs:
         messages.append({"role": m["role"], "content": m["content"], "turn": turn})
@@ -235,6 +236,8 @@ def summarize(task_id, task, args, turn_results, overflow, server_error, totals,
         "ctx": args.ctx,
         "ctx_tool": args.ctx_tool if args.ctx else None,
         "ctx_reply": args.ctx_reply if args.ctx else None,
+        "short_rule": bool(args.ctx and not args.no_short_rule),
+        "shrink": bool(args.ctx and not args.no_shrink),
         "turns": len(task["question"]),
         "turns_passed": sum(turn_results),
         "turn_results": turn_results,
@@ -256,7 +259,7 @@ def run_task(task_id, schemas, args, log):
     client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=args.cache,
                                                          n_predict=args.n_predict)
     ops = token_ops(args)
-    sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx else "")
+    sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
     messages = []
     turn_results = []
     overflow = server_error = False
@@ -297,7 +300,7 @@ def run_task_single(task_id, schemas, args, log):
     client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=args.cache,
                                                          n_predict=args.n_predict)
     ops = token_ops(args)
-    sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx else "")
+    sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
     turn_results = []
     overflow_any = error_any = False
     totals = new_totals()
@@ -334,7 +337,7 @@ def run_task_single(task_id, schemas, args, log):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--task", help="one BFCL task id")
+    ap.add_argument("--task", help="task id, or several separated by commas")
     ap.add_argument("--split", choices=["dev", "test", "all", "custom"],
                     help="dev/test/all = BFCL tasks from configs/bfcl_tasks.json; "
                          "custom = our long tasks from tasks/long_tasks.json")
@@ -355,6 +358,10 @@ def main():
     ap.add_argument("--ctx-reply", type=int, default=64,
                     help="tokens kept of the model's text once its turn is over (--ctx)")
     ap.add_argument("--ctx-size", type=int, default=16384, help="server context (-c)")
+    ap.add_argument("--no-short-rule", action="store_true",
+                    help="with --ctx: leave out the short-reply rule")
+    ap.add_argument("--no-shrink", action="store_true",
+                    help="with --ctx: do not shrink finished turns (the budget guard stays on)")
     ap.add_argument("--single-step", action="store_true",
                     help="ground-truth history, model plays one turn at a time")
     ap.add_argument("--tokenizer", help="tokenizer.json for exact tokens without a server")
@@ -371,7 +378,7 @@ def main():
     with open(os.path.join(ROOT, "configs", "tool_schemas.json")) as f:
         schemas = json.load(f)
     if args.task:
-        ids = [args.task]
+        ids = args.task.split(",")
     elif args.split == "custom":
         ids = [t["id"] for t in load_custom_tasks()]
     else:

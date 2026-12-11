@@ -83,12 +83,12 @@ def load_runs(folder, tag, mode="model"):
     out, start = [], 0.0
     for s in main:
         end = start + (s.get("wall_s") or 0)
-        it = {"s": s, "power": power_window(os.path.join(folder, f"power_{tag}.csv"), start, end),
+        it = {"tag": tag, "s": s, "power": power_window(os.path.join(folder, f"power_{tag}.csv"), start, end),
               "mem": peak_mem(folder, tag), "reply": replies.get(s["task"])}
         rtag = f"{tag}_{s['task']}"
         rerun, rlog = load_run(folder, rtag, mode)
         if rerun:
-            it = {"s": rerun[0], "power": power_stats(os.path.join(folder, f"power_{rtag}.csv")),
+            it = {"tag": rtag, "s": rerun[0], "power": power_stats(os.path.join(folder, f"power_{rtag}.csv")),
                   "mem": peak_mem(folder, rtag), "reply": reply_stats(rlog).get(s["task"])}
         out.append(it)
         start = end
@@ -260,33 +260,38 @@ TOTAL_HEAD = ("| Run | Solved | Turns | Overflows | Calls valid | Reply tokens |
 
 def sec_long(md):
     md.append("## 4. Our 5 long tasks: step by step\n")
+    md.append("Every row changes one thing. KV = chat memory (KV cache) type; f16 unless stated.\n")
     runs = [("Dec 6: Q4 + cache + cap 2048", load_runs(DAY, "q4km_cache_cap2048")),
             ("+ context management", load_runs(FIN, "q4km_ctx")),
-            ("+ KV q8_0 (final)", load_runs(FIN, "q4km_ctx_kvq8")),
-            ("final + LoRA", load_runs(FIN, "lora_q4km_ctx_kvq8"))]
+            ("+ context management, KV q8_0", load_runs(FIN, "q4km_ctx_kvq8")),
+            ("+ context management, no short-reply rule", load_runs(FIN, "q4km_ctx_norule")),
+            ("D, C only: no short-reply rule, no shrinking", load_runs(FIN, "q4km_ctx_norule_noshrink")),
+            ("final setup", load_runs(FIN, "q4km_ctx_final"))]
     md.append(TOTAL_HEAD)
     for label, items in runs:
-        md.append(total_row(label, totals(items)) if items else f"| {label} | not run |||||||||| |")
+        if items:
+            md.append(total_row(label, totals(items)))
     for label, items in runs[1:]:
         if items:
             md.append(f"\n### {label}\n")
             run_table(md, items)
     md.append("")
-    done = [(l, i) for l, i in runs if i]
+    sec_turn7(md, runs[1:])
+    done = [(l, i) for l, i in runs if i and len(i) == 5]
     if len(done) < 2:
         return
     fig, ax = plt.subplots(1, 3, figsize=(14, 4))
     letters = ["A", "B", "C", "D", "E"]
     w = 0.8 / len(done)
-    cols = [C_GREY, C_MID, C_DARK, C_RED]
+    cols = [C_GREY, C_MID, C_DARK, C_RED, "#E8A33D", "#5B8C5A"]
     for j, (label, items) in enumerate(done):
         by = {letter(it["s"]["task"]): it for it in items}
         xs = [i + (j - (len(done) - 1) / 2) * w for i in range(5)]
         ax[0].bar(xs, [by[k]["s"]["turns_passed"] if k in by else 0 for k in letters], w,
-                  color=cols[j % 4], label=label)
-        ax[1].bar(xs, [(by[k]["s"].get("wall_s") or 0) / 60 if k in by else 0 for k in letters], w, color=cols[j % 4])
+                  color=cols[j % 6], label=label)
+        ax[1].bar(xs, [(by[k]["s"].get("wall_s") or 0) / 60 if k in by else 0 for k in letters], w, color=cols[j % 6])
         ax[2].bar(xs, [by[k]["power"]["joules"] / 1000 if k in by and by[k]["power"] else 0 for k in letters], w,
-                  color=cols[j % 4])
+                  color=cols[j % 6])
     for a, t in zip(ax, ["Turns passed (of 8)", "Time (min)", "Energy (kJ)"]):
         a.set_xticks(range(5))
         a.set_xticklabels(letters)
@@ -298,10 +303,44 @@ def sec_long(md):
     plt.close(fig)
 
 
-def sec_accuracy(md):
-    md.append("## 5. Accuracy on the 8 held-out BFCL test tasks (final config)\n")
-    runs = [("Q8_0", load_runs(FIN, "q8_test")), ("Q4_K_M", load_runs(FIN, "q4km_test")),
-            ("Q4_K_M + LoRA", load_runs(FIN, "lora_q4km_test"))]
+def sec_turn7(md, runs):
+    """What the model did in the last turn (the one that needs the early detail)."""
+    md.append("### Turn 7 of the long tasks: what the model did\n")
+    md.append("Calls in order; the model's text is logged from the reruns on (run_session saves it).\n")
+    md.append("| Run | Task | Passed | Calls | Model text (start) |")
+    md.append("|---|---|---|---|---|")
+    for label, items in runs:
+        if not items:
+            continue
+        _, log = load_run(FIN, items[0]["tag"])
+        steps = {}
+        if log and os.path.exists(log):
+            for line in open(log):
+                r = json.loads(line)
+                if r.get("turn") == 7:
+                    steps.setdefault(r["task"], []).append(r)
+        for it in items:
+            s = it["s"]
+            if len(s["turn_results"]) < 8:
+                continue
+            recs = steps.get(s["task"], [])
+            calls = []
+            for r in recs:
+                for c in r.get("calls", []):
+                    try:
+                        c2 = json.loads(c["call"])
+                        calls.append(f"{c2['name']}({', '.join(f'{k}={v}' for k, v in c2.get('arguments', {}).items())})")
+                    except Exception:
+                        calls.append(c["call"][:60])
+            text = " / ".join((r.get("text") or "").replace("\n", " ").replace("|", "/")[:90]
+                              for r in recs if r.get("text") and not r.get("n_calls"))
+            md.append(f"| {label} | {letter(s['task'])} | {'yes' if s['turn_results'][7] else 'no'} "
+                      f"| {'; '.join(calls) or 'none'} | {text or '-'} |")
+    md.append("")
+
+
+def accuracy_block(md, title, runs, fig_name):
+    md.append(title + "\n")
     md.append(TOTAL_HEAD)
     for label, items in runs:
         md.append(total_row(label, totals(items)) if items else f"| {label} | not run |||||||||| |")
@@ -311,7 +350,7 @@ def sec_accuracy(md):
             run_table(md, items)
     md.append("")
     done = [(l, totals(i)) for l, i in runs if i]
-    if not done:
+    if not done or not fig_name:
         return
     fig, ax = plt.subplots(1, 3, figsize=(13, 4))
     labels = [l for l, _ in done]
@@ -331,14 +370,42 @@ def sec_accuracy(md):
     for a in ax:
         clean(a)
     fig.tight_layout()
-    fig.savefig(os.path.join(FIG, "accuracy_test.png"), dpi=160)
+    fig.savefig(os.path.join(FIG, fig_name), dpi=160)
     plt.close(fig)
 
 
+def final_setup():
+    path = os.path.join(FIN, "final_setup.txt")
+    return open(path).read().strip().replace("final setup: ", "") if os.path.exists(path) else None
+
+
+def sec_accuracy(md):
+    final = [("Q8_0", load_runs(FIN, "q8_test_final")), ("Q4_K_M", load_runs(FIN, "q4km_test_final"))]
+    old = [("Q8_0", load_runs(FIN, "q8_test")), ("Q4_K_M", load_runs(FIN, "q4km_test"))]
+    has_final = any(i for _, i in final)
+    if has_final:
+        accuracy_block(md, f"## 5. Accuracy on the 8 held-out BFCL test tasks - final setup "
+                           f"({final_setup() or 'see final_setup.txt'})", final, "accuracy_test.png")
+    accuracy_block(md, "## 5" + ("b" if has_final else "") + ". Accuracy on the 8 held-out test tasks - "
+                       "Dec 11 run with KV q8_0 (superseded: KV q8_0 was not kept)",
+                   old, None if has_final else "accuracy_test.png")
+
+
 def sec_single(md):
-    md.append("## 6. Single-step vs whole session (8 test tasks, Q4_K_M, final config)\n")
-    whole = load_runs(FIN, "q4km_test")
-    single = load_runs(FIN, "q4km_test_single", "model_single")
+    final_w, final_s = load_runs(FIN, "q4km_test_final"), load_runs(FIN, "q4km_test_single_final", "model_single")
+    if final_w and final_s:
+        single_block(md, "## 6. Single-step vs whole session (8 test tasks, Q4_K_M, final setup)",
+                     final_w, final_s, "single_vs_whole.png")
+        single_block(md, "## 6b. Single-step vs whole session - Dec 11 run with KV q8_0 (superseded)",
+                     load_runs(FIN, "q4km_test"), load_runs(FIN, "q4km_test_single", "model_single"), None)
+    else:
+        single_block(md, "## 6. Single-step vs whole session (8 test tasks, Q4_K_M, Dec 11 run with KV q8_0)",
+                     load_runs(FIN, "q4km_test"), load_runs(FIN, "q4km_test_single", "model_single"),
+                     "single_vs_whole.png")
+
+
+def single_block(md, title, whole, single, fig_name):
+    md.append(title + "\n")
     if not whole or not single:
         md.append("not run\n")
         return
@@ -354,6 +421,10 @@ def sec_single(md):
     n_all = sum(len(v) for v in s.values())
     md.append(f"\nWhole session: {tw}/{n_all} turns ({tw / n_all * 100:.0f}%); each turn alone on the "
               f"correct history: {ts}/{n_all} ({ts / n_all * 100:.0f}%).")
+    md.append("\nHow to read this: BFCL compares the full state after every turn, so in a whole session a "
+              "wrong turn leaves the state wrong and every later turn fails as well (one early mistake sinks "
+              "the rest). The single-step run rebuilds the correct history before each turn, so it measures "
+              "each turn on its own.")
     # pass rate by turn position
     maxn = max(len(v) for v in s.values())
     pos_w, pos_s = [], []
@@ -366,6 +437,8 @@ def sec_single(md):
     md.append("|---|" + "---|" * maxn)
     md.append("| Whole session % | " + " | ".join(f"{x:.0f}" for x in pos_w) + " |")
     md.append("| Each turn alone % | " + " | ".join(f"{x:.0f}" for x in pos_s) + " |\n")
+    if not fig_name:
+        return
     fig, ax = plt.subplots(figsize=(7, 4))
     ax.plot(range(maxn), pos_s, "o-", color=C_DARK, label="each turn alone (correct history)")
     ax.plot(range(maxn), pos_w, "s-", color=C_RED, label="whole session (own history)")
@@ -377,7 +450,7 @@ def sec_single(md):
     ax.grid(alpha=0.3)
     clean(ax)
     fig.tight_layout()
-    fig.savefig(os.path.join(FIG, "single_vs_whole.png"), dpi=160)
+    fig.savefig(os.path.join(FIG, fig_name), dpi=160)
     plt.close(fig)
 
 
@@ -405,7 +478,7 @@ def sec_lora(md):
 def main():
     os.makedirs(FIG, exist_ok=True)
     md = ["# Final review - results\n"]
-    for sec in (sec_oracle, sec_kv, sec_threads, sec_long, sec_accuracy, sec_single, sec_lora):
+    for sec in (sec_oracle, sec_kv, sec_threads, sec_long, sec_accuracy, sec_single):
         sec(md)
     out = os.path.join(FIN, "summary.md")
     os.makedirs(FIN, exist_ok=True)
