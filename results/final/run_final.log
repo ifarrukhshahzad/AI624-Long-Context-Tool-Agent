@@ -1,0 +1,430 @@
+
+=== 18:10:45 STEP 1: oracle with context management (server only counts tokens) ===
+  server ready after 25 s (pid 1260) flags: 
+5 tasks: session success 5/5, turns 40/40
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_oracle_ctx_custom_20261210_181105.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_oracle_ctx_custom_20261210_181105_summary.json
+8 tasks: session success 8/8, turns 31/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_oracle_ctx_test_20261210_181107.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_oracle_ctx_test_20261210_181107_summary.json
+8 tasks: session success 8/8, turns 31/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_single_oracle_ctx_single_20261210_181108.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/oracle_single_oracle_ctx_single_20261210_181108_summary.json
+
+=== 18:11:15 STEP 2: chat memory (KV cache) type: f16 / q8_0 / q4_0, flash attention on ===
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 512 -n 0 -fa on -ctk f16 -ctv f16
+  -> 56.014 tok/s, 7.132 W, 0.127 J/token, max 64.8 C
+
+[pp2048] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 2048 -n 0 -fa on -ctk f16 -ctv f16
+  cooling: 55.4 C > 50.0 C, waiting...
+  -> 47.611 tok/s, 8.264 W, 0.174 J/token, max 67.5 C
+
+[pp8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 8192 -n 0 -fa on -ctk f16 -ctv f16
+  cooling: 56.0 C > 50.0 C, waiting...
+  -> 30.229 tok/s, 8.66 W, 0.286 J/token, max 72.5 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 0 -fa on -ctk f16 -ctv f16
+  cooling: 59.8 C > 50.0 C, waiting...
+  -> 10.419 tok/s, 5.488 W, 0.527 J/token, max 56.0 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 4096 -fa on -ctk f16 -ctv f16
+  -> 2.829 tok/s, 5.631 W, 1.991 J/token, max 70.8 C
+
+[tg32_d8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 8192 -fa on -ctk f16 -ctv f16
+  cooling: 52.7 C > 50.0 C, waiting...
+  -> 1.555 tok/s, 5.756 W, 3.701 J/token, max 72.5 C
+
+[tg32_d15360] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 15360 -fa on -ctk f16 -ctv f16
+  cooling: 52.1 C > 50.0 C, waiting...
+  -> 0.879 tok/s, 5.642 W, 6.415 J/token, max 74.1 C
+
+Done. 7 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_kv_f16_summary.csv
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 512 -n 0 -fa on -ctk q8_0 -ctv q8_0
+  -> 50.036 tok/s, 7.273 W, 0.145 J/token, max 64.2 C
+
+[pp2048] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 2048 -n 0 -fa on -ctk q8_0 -ctv q8_0
+  cooling: 55.4 C > 50.0 C, waiting...
+  -> 33.322 tok/s, 7.998 W, 0.24 J/token, max 68.1 C
+
+[pp8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 8192 -n 0 -fa on -ctk q8_0 -ctv q8_0
+  cooling: 56.5 C > 50.0 C, waiting...
+  -> 6.767 tok/s, 5.887 W, 0.87 J/token, max 67.0 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 0 -fa on -ctk q8_0 -ctv q8_0
+  -> 10.361 tok/s, 5.682 W, 0.548 J/token, max 53.2 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 4096 -fa on -ctk q8_0 -ctv q8_0
+  -> 4.533 tok/s, 5.74 W, 1.266 J/token, max 65.9 C
+
+[tg32_d8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 8192 -fa on -ctk q8_0 -ctv q8_0
+  -> 2.842 tok/s, 5.701 W, 2.006 J/token, max 65.9 C
+
+[tg32_d15360] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 15360 -fa on -ctk q8_0 -ctv q8_0
+  -> 1.682 tok/s, 5.764 W, 3.426 J/token, max 65.3 C
+
+Done. 7 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_kv_q8_0_summary.csv
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 512 -n 0 -fa on -ctk q4_0 -ctv q4_0
+  -> 49.735 tok/s, 7.588 W, 0.153 J/token, max 63.1 C
+
+[pp2048] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 2048 -n 0 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 52.1 C > 50.0 C, waiting...
+  -> 33.913 tok/s, 7.937 W, 0.234 J/token, max 65.9 C
+
+[pp8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 8192 -n 0 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 56.0 C > 50.0 C, waiting...
+  -> 13.576 tok/s, 8.034 W, 0.592 J/token, max 68.1 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 0 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 55.4 C > 50.0 C, waiting...
+  -> 10.345 tok/s, 5.391 W, 0.521 J/token, max 55.4 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 4096 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 50.5 C > 50.0 C, waiting...
+  -> 6.582 tok/s, 6.373 W, 0.968 J/token, max 68.6 C
+
+[tg32_d8192] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 8192 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 56.0 C > 50.0 C, waiting...
+  -> 4.763 tok/s, 6.647 W, 1.395 J/token, max 69.7 C
+
+[tg32_d15360] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 15360 -fa on -ctk q4_0 -ctv q4_0
+  cooling: 56.0 C > 50.0 C, waiting...
+  -> 3.273 tok/s, 7.443 W, 2.274 J/token, max 69.2 C
+
+Done. 7 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_kv_q4_0_summary.csv
+
+=== 22:03:44 STEP 3: threads 1-4 (Q4_K_M) ===
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 1 -r 1 -o json -p 512 -n 0
+  cooling: 56.5 C > 50.0 C, waiting...
+  -> 14.834 tok/s, 3.936 W, 0.265 J/token, max 51.6 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 1 -r 1 -o json -p 0 -n 32 -d 0
+  -> 6.916 tok/s, 4.124 W, 0.596 J/token, max 49.4 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 1 -r 1 -o json -p 0 -n 32 -d 4096
+  -> 1.529 tok/s, 3.76 W, 2.459 J/token, max 52.1 C
+
+Done. 3 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_t1_summary.csv
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 2 -r 1 -o json -p 512 -n 0
+  -> 29.724 tok/s, 5.059 W, 0.17 J/token, max 54.3 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 2 -r 1 -o json -p 0 -n 32 -d 0
+  -> 10.854 tok/s, 5.119 W, 0.472 J/token, max 51.6 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 2 -r 1 -o json -p 0 -n 32 -d 4096
+  -> 2.473 tok/s, 4.46 W, 1.804 J/token, max 54.3 C
+
+Done. 3 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_t2_summary.csv
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 3 -r 1 -o json -p 512 -n 0
+  -> 42.903 tok/s, 6.48 W, 0.151 J/token, max 58.7 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 3 -r 1 -o json -p 0 -n 32 -d 0
+  -> 11.008 tok/s, 5.35 W, 0.486 J/token, max 53.8 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 3 -r 1 -o json -p 0 -n 32 -d 4096
+  -> 2.793 tok/s, 5.13 W, 1.837 J/token, max 61.5 C
+
+Done. 3 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_t3_summary.csv
+
+[pp512] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 512 -n 0
+  -> 55.993 tok/s, 7.295 W, 0.13 J/token, max 63.7 C
+
+[tg32_d0] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 0
+  cooling: 53.8 C > 50.0 C, waiting...
+  -> 10.512 tok/s, 5.658 W, 0.538 J/token, max 54.3 C
+
+[tg32_d4096] /home/edge/llama.cpp/build/bin/llama-bench -m /home/edge/models/qwen3-1.7b-q4_k_m.gguf -t 4 -r 1 -o json -p 0 -n 32 -d 4096
+  -> 2.929 tok/s, 5.687 W, 1.942 J/token, max 69.7 C
+
+Done. 3 tests -> /home/edge/AI624-Long-Context-Tool-Agent/results/final/q4km_t4_summary.csv
+
+=== 22:22:25 STEP 4: our 5 long tasks + context management (KV f16) ===
+  server ready after 10 s (pid 91318) flags: 
+[long_A_budget_recall]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders)
+  functional check: FAIL - bought 15 shares; budget $1,500 at 220.34 allows 6
+  -> session FAIL, turns 7/8, validity 1.0, context 5851 tokens
+[long_B_colleague_request]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, MessageAPI.current_user)
+  functional check: FAIL - exact message to Catherine (USR003) not found
+  -> session FAIL, turns 7/8, validity 1.0, context 5828 tokens
+[long_C_watchlist_update]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - watchlist updated and Bob messaged
+  -> session SUCCESS, turns 8/8, validity 1.0, context 5428 tokens
+[long_D_bonus_deposit]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.account_info, TradingBot.transaction_history)
+  functional check: FAIL - balance is 10000.00; depositing the $2,750 bonus should give 12750.00
+  -> session FAIL, turns 7/8, validity 1.0, context 5566 tokens
+[long_E_cancel_and_notify]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders, MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  functional check: FAIL - order 12446 status is Pending, not Cancelled
+  -> session FAIL, turns 7/8, validity 1.0, context 5766 tokens
+
+5 tasks: session success 1/5, turns 36/40
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_20261210_222231.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_20261210_222231_summary.json
+
+=== 00:18:10 STEP 5: our 5 long tasks + context management + KV q8_0 (final config) ===
+  server ready after 10 s (pid 133049) flags: -fa on -ctk q8_0 -ctv q8_0
+[long_A_budget_recall]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders)
+  functional check: FAIL - bought 1 shares; budget $1,500 at 220.34 allows 6
+  -> session FAIL, turns 7/8, validity 1.0, context 5889 tokens
+[long_B_colleague_request]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, MessageAPI.current_user)
+  functional check: FAIL - exact message to Catherine (USR003) not found
+  -> session FAIL, turns 7/8, validity 1.0, context 5823 tokens
+[long_C_watchlist_update]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - watchlist updated and Bob messaged
+  -> session SUCCESS, turns 8/8, validity 1.0, context 5552 tokens
+[long_D_bonus_deposit]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.account_info, TradingBot.transaction_history)
+  functional check: FAIL - balance is 10000.00; depositing the $2,750 bonus should give 12750.00
+  -> session FAIL, turns 7/8, validity 1.0, context 5288 tokens
+[long_E_cancel_and_notify]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, MessageAPI.current_user)
+  functional check: FAIL - exact message to Bob (USR002) not found
+  -> session FAIL, turns 7/8, validity 1.0, context 6183 tokens
+
+5 tasks: session success 1/5, turns 36/40
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_kvq8_20261211_001817.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_kvq8_20261211_001817_summary.json
+
+=== 04:34:59 STEP 6: accuracy on the 8 test tasks, Q8_0 vs Q4_K_M (final config) ===
+  server ready after 35 s (pid 225672) flags: -fa on -ctk q8_0 -ctv q8_0
+[multi_turn_long_context_104]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.watch_list)
+  -> session FAIL, turns 1/2, validity 1.0, context 3443 tokens
+[multi_turn_long_context_111]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  turn 3: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  -> session FAIL, turns 2/4, validity 1.0, context 4084 tokens
+[multi_turn_long_context_116]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.watch_list)
+  turn 2: FAIL (differs: TradingBot.watch_list)
+  turn 3: FAIL (differs: TradingBot.watch_list)
+  turn 4: FAIL (differs: TradingBot.watch_list)
+  turn 5: FAIL (differs: TradingBot.watch_list)
+  -> session FAIL, turns 1/6, validity 1.0, context 4111 tokens
+[multi_turn_long_context_121]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.orders)
+  turn 2: FAIL (differs: TradingBot.orders)
+  turn 3: FAIL (differs: TradingBot.orders)
+  -> session FAIL, turns 1/4, validity 1.0, context 4195 tokens
+[multi_turn_long_context_127]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders)
+  turn 3: FAIL (differs: TradingBot.orders)
+  -> session FAIL, turns 2/4, validity 1.0, context 5690 tokens
+[multi_turn_long_context_132]
+  turn 0: PASS
+  turn 1: PASS
+  -> session SUCCESS, turns 2/2, validity 1.0, context 4975 tokens
+[multi_turn_long_context_141]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 4: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, TradingBot.orders)
+  -> session FAIL, turns 2/5, validity 1.0, context 4337 tokens
+[multi_turn_long_context_146]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders)
+  turn 3: FAIL (differs: TradingBot.orders)
+  -> session FAIL, turns 2/4, validity 1.0, context 5640 tokens
+
+8 tasks: session success 1/8, turns 13/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q8_test_20261211_043530.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q8_test_20261211_043530_summary.json
+  server ready after 10 s (pid 260157) flags: -fa on -ctk q8_0 -ctv q8_0
+[multi_turn_long_context_104]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.watch_list)
+  -> session FAIL, turns 1/2, validity 1.0, context 5994 tokens
+[multi_turn_long_context_111]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  turn 3: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  -> session FAIL, turns 2/4, validity 1.0, context 3801 tokens
+[multi_turn_long_context_116]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.watch_list)
+  turn 2: FAIL (differs: TradingBot.watch_list)
+  turn 3: FAIL (differs: TradingBot.watch_list)
+  turn 4: FAIL (differs: TradingBot.watch_list)
+  turn 5: FAIL (differs: TradingBot.watch_list)
+  -> session FAIL, turns 1/6, validity 1.0, context 4117 tokens
+[multi_turn_long_context_121]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.orders)
+  turn 2: FAIL (differs: TradingBot.orders)
+  turn 3: FAIL (differs: TradingBot.orders)
+  -> session FAIL, turns 1/4, validity 1.0, context 4218 tokens
+[multi_turn_long_context_127]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders)
+  turn 3: FAIL (differs: TradingBot.orders)
+  -> session FAIL, turns 2/4, validity 1.0, context 5678 tokens
+[multi_turn_long_context_132]
+  turn 0: FAIL (differs: TradingBot.watch_list)
+  turn 1: FAIL (differs: TradingBot.watch_list)
+  -> session FAIL, turns 0/2, validity 1.0, context 5219 tokens
+[multi_turn_long_context_141]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 4: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, TradingBot.orders)
+  -> session FAIL, turns 2/5, validity 1.0, context 4287 tokens
+[multi_turn_long_context_146]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  -> session FAIL, turns 2/4, validity 0.667, context 3762 tokens
+
+8 tasks: session success 0/8, turns 11/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_test_20261211_061112.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_test_20261211_061112_summary.json
+
+=== 07:44:18 STEP 7: single-step study, 8 test tasks (Q4_K_M, final config) ===
+  server ready after 10 s (pid 293792) flags: -fa on -ctk q8_0 -ctv q8_0
+[multi_turn_long_context_104]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  -> session SUCCESS, turns 2/2, validity 1.0, context 6220 tokens
+[multi_turn_long_context_111]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  turn 2 (alone): FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  turn 3 (alone): PASS
+  -> session FAIL, turns 3/4, validity 1.0, context 3997 tokens
+[multi_turn_long_context_116]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  turn 2 (alone): PASS
+  turn 3 (alone): PASS
+  turn 4 (alone): PASS
+  turn 5 (alone): PASS
+  -> session SUCCESS, turns 6/6, validity 1.0, context 4462 tokens
+[multi_turn_long_context_121]
+  turn 0 (alone): PASS
+  turn 1 (alone): FAIL (differs: TradingBot.orders)
+  turn 2 (alone): PASS
+  turn 3 (alone): FAIL (differs: TradingBot.account_info, TradingBot.transaction_history)
+  -> session FAIL, turns 2/4, validity 1.0, context 4344 tokens
+[multi_turn_long_context_127]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  turn 2 (alone): FAIL (differs: TradingBot.orders)
+  turn 3 (alone): PASS
+  -> session FAIL, turns 3/4, validity 1.0, context 5855 tokens
+[multi_turn_long_context_132]
+  turn 0 (alone): FAIL (differs: TradingBot.watch_list)
+  turn 1 (alone): PASS
+  -> session FAIL, turns 1/2, validity 1.0, context 5208 tokens
+[multi_turn_long_context_141]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  turn 2 (alone): PASS
+  turn 3 (alone): PASS
+  turn 4 (alone): FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  -> session FAIL, turns 4/5, validity 1.0, context 4495 tokens
+[multi_turn_long_context_146]
+  turn 0 (alone): PASS
+  turn 1 (alone): PASS
+  turn 2 (alone): FAIL (differs: TradingBot.orders)
+  turn 3 (alone): PASS
+  -> session FAIL, turns 3/4, validity 1.0, context 3980 tokens
+
+8 tasks: session success 2/8, turns 24/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_single_q4km_test_single_20261211_074424.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_single_q4km_test_single_20261211_074424_summary.json
+
+=== 09:41:29 DONE. Results in /home/edge/AI624-Long-Context-Tool-Agent/results/final ===

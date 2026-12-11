@@ -1,0 +1,8 @@
+test,tokens,depth,tok_per_s,stddev,avg_power_w,joule_per_token,start_temp_c,max_temp_c,throttle_flags,suspect,wall_s
+prefill,512,0,50.036,0.0,7.273,0.145,49.9,64.2,0x0,False,23.8
+prefill,2048,0,33.322,0.0,7.998,0.24,42.8,68.1,0x0,False,126.3
+prefill,8192,0,6.767,0.0,5.887,0.87,43.3,67.0,0x0,False,2424.6
+decode,32,0,10.361,0.0,5.682,0.548,43.9,53.2,0x0,False,5.8
+decode,32,4096,4.533,0.0,5.74,1.266,48.3,65.9,0x0,False,265.9
+decode,32,8192,2.842,0.0,5.701,2.006,47.7,65.9,0x0,False,1152.5
+decode,32,15360,1.682,0.0,5.764,3.426,46.1,65.3,0x0,False,3936.1

@@ -1,0 +1,21 @@
+{
+  "name": "q4km_t3",
+  "model": "/home/edge/models/qwen3-1.7b-q4_k_m.gguf",
+  "model_bytes": 1282439840,
+  "llama_cpp_commit": "80d2c0c2c",
+  "settings": {
+    "model": "/home/edge/models/qwen3-1.7b-q4_k_m.gguf",
+    "name": "q4km_t3",
+    "prompts": "512",
+    "depths": "0,4096",
+    "gen": 32,
+    "reps": 1,
+    "threads": 3,
+    "cooldown": 50.0,
+    "outdir": "/home/edge/AI624-Long-Context-Tool-Agent/results/final",
+    "extra": "",
+    "dry_run": false
+  },
+  "started": "2026-12-10T22:16:34",
+  "finished": "2026-12-10T22:19:46"
+}

@@ -1,0 +1,21 @@
+{
+  "name": "q4km_kv_f16",
+  "model": "/home/edge/models/qwen3-1.7b-q4_k_m.gguf",
+  "model_bytes": 1282439840,
+  "llama_cpp_commit": "80d2c0c2c",
+  "settings": {
+    "model": "/home/edge/models/qwen3-1.7b-q4_k_m.gguf",
+    "name": "q4km_kv_f16",
+    "prompts": "512,2048,8192",
+    "depths": "0,4096,8192,15360",
+    "gen": 32,
+    "reps": 1,
+    "threads": 4,
+    "cooldown": 50.0,
+    "outdir": "/home/edge/AI624-Long-Context-Tool-Agent/results/final",
+    "extra": "-fa on -ctk f16 -ctv f16",
+    "dry_run": false
+  },
+  "started": "2026-12-10T18:11:15",
+  "finished": "2026-12-10T18:43:00"
+}

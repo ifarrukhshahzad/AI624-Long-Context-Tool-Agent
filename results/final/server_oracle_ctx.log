@@ -1,0 +1,11 @@
+0.00.012.354 I srv  llama_server: initializing ...
+0.00.018.443 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.027.746 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.029.181 I srv    load_model: loading model '/home/edge/models/qwen3-1.7b-q4_k_m.gguf'
+0.00.587.512 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.18.494.132 I cmn          init: llama threadpool init, n_threads = 4
+0.19.378.563 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 16384, kv_unified = 'false'
+0.19.378.653 W srv          init: --cache-idle-slots requires --cache-ram, disabling
+0.19.402.006 I srv  server_run_i: model loaded
+0.19.402.014 I srv  server_on_li: listening on http://127.0.0.1:8080
+0.26.433.022 I srv    operator(): operator(): cleaning up before exit...
