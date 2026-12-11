@@ -45,6 +45,7 @@ Final-phase options:
 
 import argparse
 import json
+import re
 import os
 import time
 import urllib.error
@@ -55,6 +56,15 @@ from harness import context as ctxm
 from harness.bfcl_env import Env, load_custom_tasks, load_task, parse_call_string, states_match
 from harness.llm_client import LlamaServerClient
 from harness.prompt import SYSTEM_TEXT, parse_tool_calls, render
+
+THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
+
+
+def strip_think(text):
+    """Qwen3 thinking mode: keep only what follows the reasoning. An unfinished
+    <think> block (reply limit reached) leaves nothing visible."""
+    text = THINK_RE.sub("", text)
+    return "" if "<think>" in text else text
 from harness.validity import check_call
 from tasks.checks import run_check
 
@@ -144,6 +154,10 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                 totals["guard_used"] += 1
         else:
             prompt = render_fn(messages)
+        if args.think:
+            # Qwen3 thinking mode: end the prompt before the empty <think></think>
+            # block, so the model writes its own reasoning first
+            prompt = prompt[: prompt.rindex("<think>")]
         rec["prompt_chars"] = len(prompt)
         if args.oracle:
             if oracle_queue:
@@ -174,8 +188,12 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             totals["cached_tokens"] += out["cached_tokens"] or 0
             totals["wall_s"] += out["wall_s"] or 0
 
+        rec["text"] = text[:4000]
+        if args.think:
+            # the reasoning is used for this answer only; the history keeps the
+            # visible part (as Qwen3's own chat template does)
+            text = strip_think(text)
         calls = parse_tool_calls(text)
-        rec["text"] = text[:2000]
         messages.append({"role": "assistant", "content": text, "turn": turn})
         rec["n_calls"] = len(calls)
         rec["calls"] = []
@@ -238,6 +256,8 @@ def summarize(task_id, task, args, turn_results, overflow, server_error, totals,
         "ctx_reply": args.ctx_reply if args.ctx else None,
         "short_rule": bool(args.ctx and not args.no_short_rule),
         "shrink": bool(args.ctx and not args.no_shrink),
+        "think": args.think,
+        "n_predict": args.n_predict,
         "turns": len(task["question"]),
         "turns_passed": sum(turn_results),
         "turn_results": turn_results,
@@ -362,6 +382,11 @@ def main():
                     help="with --ctx: leave out the short-reply rule")
     ap.add_argument("--no-shrink", action="store_true",
                     help="with --ctx: do not shrink finished turns (the budget guard stays on)")
+    ap.add_argument("--think", action="store_true",
+                    help="Qwen3 thinking mode: the model reasons before each answer "
+                         "(reply limit raised to --think-predict)")
+    ap.add_argument("--think-predict", type=int, default=2048,
+                    help="reply limit in thinking mode (reasoning + answer)")
     ap.add_argument("--single-step", action="store_true",
                     help="ground-truth history, model plays one turn at a time")
     ap.add_argument("--tokenizer", help="tokenizer.json for exact tokens without a server")
@@ -370,6 +395,8 @@ def main():
     args = ap.parse_args()
     if args.no_server:
         args.server = None
+    if args.think:
+        args.n_predict = max(args.n_predict, args.think_predict)
     if args.tokenizer:
         global TOKENIZER
         from tokenizers import Tokenizer
