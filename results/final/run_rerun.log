@@ -1,0 +1,95 @@
+
+=== 15:03:58 RERUN 1: 5 long tasks, context management WITHOUT the short-reply rule (KV f16) ===
+  server ready after 10 s (pid 336446) flags: 
+[long_A_budget_recall]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders)
+  functional check: FAIL - bought 7 shares; budget $1,500 at 220.34 allows 6
+  -> session FAIL, turns 7/8, validity 1.0, context 5864 tokens
+[long_B_colleague_request]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, MessageAPI.current_user)
+  functional check: FAIL - exact message to Catherine (USR003) not found
+  -> session FAIL, turns 7/8, validity 1.0, context 5806 tokens
+[long_C_watchlist_update]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - watchlist updated and Bob messaged
+  -> session SUCCESS, turns 8/8, validity 1.0, context 5525 tokens
+[long_D_bonus_deposit]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.account_info, TradingBot.transaction_history)
+  functional check: FAIL - balance is 10000.00; depositing the $2,750 bonus should give 12750.00
+  -> session FAIL, turns 7/8, validity 1.0, context 5663 tokens
+[long_E_cancel_and_notify]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders, MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  functional check: FAIL - order 12446 status is Pending, not Cancelled
+  -> session FAIL, turns 7/8, validity 1.0, context 9260 tokens
+
+5 tasks: session success 1/5, turns 36/40
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_norule_20261211_150404.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_norule_20261211_150404_summary.json
+
+=== 17:53:34 DONE. Results in /home/edge/AI624-Long-Context-Tool-Agent/results/final ===
+
+=== 17:59:16 RERUN 2: tasks D and C, no short-reply rule, finished turns NOT shrunk (KV f16) ===
+  server ready after 10 s (pid 397583) flags: 
+[long_D_bonus_deposit]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - $2,750 bonus deposited
+  -> session SUCCESS, turns 8/8, validity 1.0, context 15897 tokens
+[long_C_watchlist_update]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - watchlist updated and Bob messaged
+  -> session SUCCESS, turns 8/8, validity 1.0, context 4745 tokens
+
+2 tasks: session success 2/2, turns 16/16
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_norule_noshrink_20261211_175922.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_q4km_ctx_norule_noshrink_20261211_175922_summary.json
+
+=== 19:43:33 DONE. Results in /home/edge/AI624-Long-Context-Tool-Agent/results/final ===
