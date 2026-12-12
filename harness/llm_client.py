@@ -17,21 +17,26 @@ import urllib.request
 
 class LlamaServerClient:
     def __init__(self, url="http://127.0.0.1:8080", cache_prompt=False,
-                 n_predict=512, temperature=0.0, timeout=7200):
+                 n_predict=512, temperature=0.0, timeout=7200, slot=None):
         self.url = url.rstrip("/")
         self.cache_prompt = cache_prompt
         self.n_predict = n_predict
         self.temperature = temperature
         self.timeout = timeout
+        self.slot = slot          # llama-server slot (id_slot); None = server chooses
 
-    def complete(self, prompt):
+    def complete(self, prompt, n_predict=None, extra=None):
         body = {
             "prompt": prompt,
-            "n_predict": self.n_predict,
+            "n_predict": self.n_predict if n_predict is None else n_predict,
             "temperature": self.temperature,
             "cache_prompt": self.cache_prompt,
             "stop": ["<|im_end|>"],
         }
+        if self.slot is not None:
+            body["id_slot"] = self.slot
+        if extra:
+            body.update(extra)            # e.g. {"json_schema": {...}} for constrained output
         req = urllib.request.Request(self.url + "/completion",
                                      data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})

@@ -53,6 +53,7 @@ import urllib.request
 from datetime import datetime
 
 from harness import context as ctxm
+from harness import ledger as ledgerm
 from harness.bfcl_env import Env, load_custom_tasks, load_task, parse_call_string, states_match
 from harness.llm_client import LlamaServerClient
 from harness.prompt import SYSTEM_TEXT, parse_tool_calls, render
@@ -136,13 +137,46 @@ def token_ops(args):
     return ctxm.CharTokens()
 
 
+ANNOUNCE = re.compile(r"\b(I will|I'll|Let me|I am going to|I'm going to)\b")
+
+
+def call_key(raw):
+    return raw.strip().replace("\n", " ")[:200]
+
+
+def inject_notebook(msgs, turn, prefix):
+    """Copy of msgs with the notebook block in front of this turn's first user message."""
+    if not prefix:
+        return msgs
+    out, done = [], False
+    for m in msgs:
+        if not done and m["role"] == "user" and m.get("turn") == turn:
+            m = dict(m, content=prefix + m["content"])
+            done = True
+        out.append(m)
+    return out
+
+
 def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, oracle_queue,
-              args, ops, sys_text, totals, log, single=False):
+              args, ops, sys_text, totals, log, single=False, state=None):
     """One user turn: model (or oracle) calls, tools run, results appended.
     Returns (overflow, server_error)."""
-    render_fn = lambda msgs: render(msgs, schemas, sys_text)
+    use_ledger = bool(getattr(args, "ledger", False) and state is not None)
+    prefix = ""
+    if use_ledger:
+        # the agent sees the notebook only on a turn where the trigger check says an
+        # earlier instruction is due: then the facts from earlier turns and that
+        # instruction. On other turns the prompt is unchanged. Tests showed that
+        # naming a waiting instruction (even as "do NOT do this yet"), or facts
+        # about it, made the 1.7B model carry it out at once.
+        shown = {"facts": [f for f in state["notebook"]["facts"] if f not in state.get("fresh_facts", [])]
+                 if state["triggered"] else [], "pending": []}
+        prefix = ledgerm.notebook_text(shown, state["triggered"])
+    render_fn = lambda msgs: render(inject_notebook(msgs, turn, prefix), schemas, sys_text)
     budget = args.ctx_size - args.n_predict
-    for step in range(args.max_steps):
+    # a triggered earlier instruction can need more calls (login, retries, reminders)
+    n_steps = max(args.max_steps, 8) if use_ledger and state["triggered"] else args.max_steps
+    for step in range(n_steps):
         rec = {"task": task_id, "turn": turn, "step": step}
         if single:
             rec["single_step"] = True
@@ -154,7 +188,12 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                 totals["guard_used"] += 1
         else:
             prompt = render_fn(messages)
-        if args.think:
+        # think-first: thinking for the first call of a turn, except on a turn whose
+        # message sets up a later instruction (thinking then tends to do it at once;
+        # the notebook keeps it instead)
+        think_now = args.think or (getattr(args, "think_first", False) and step == 0
+                                   and not (use_ledger and state.get("fresh")))
+        if think_now:
             # Qwen3 thinking mode: end the prompt before the empty <think></think>
             # block, so the model writes its own reasoning first
             prompt = prompt[: prompt.rindex("<think>")]
@@ -168,7 +207,7 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             rec["prompt_tokens"] = rec.get("prompt_tokens_est") or count_tokens(args.server, prompt)
         else:
             try:
-                out = client.complete(prompt)
+                out = client.complete(prompt, n_predict=args.think_predict if think_now and not args.think else None)
             except urllib.error.HTTPError as e:
                 # llama-server refuses prompts longer than its context (-c 16384)
                 rec["error"] = f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
@@ -189,7 +228,7 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             totals["wall_s"] += out["wall_s"] or 0
 
         rec["text"] = text[:4000]
-        if args.think:
+        if think_now:
             # the reasoning is used for this answer only; the history keeps the
             # visible part (as Qwen3's own chat template does)
             text = strip_think(text)
@@ -197,6 +236,13 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
         messages.append({"role": "assistant", "content": text, "turn": turn})
         rec["n_calls"] = len(calls)
         rec["calls"] = []
+        if use_ledger and calls and all(call_key(raw) + " -> ok" in state["turn_calls"] for raw, _ in calls):
+            # loop guard: the model repeats calls that already succeeded in this
+            # turn; they are not run again and the turn ends
+            rec["repeat_stop"] = True
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            break
         t0 = time.time()
         for raw, parsed in calls:
             ok, why = check_call(parsed, by_name)
@@ -208,17 +254,106 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                 result = json.dumps({"error": f"invalid call: {why}"})
             full_chars = len(result)
             result = cap_output(args.server, result, args.cap)
+            if use_ledger:
+                try:
+                    err = json.loads(result).get("error") if result.lstrip().startswith("{") else None
+                except Exception:
+                    err = None
+                state["turn_calls"].append(call_key(raw) + (f" -> ERROR {err}" if err else " -> ok"))
+                # login hints only while an earlier instruction is being carried out;
+                # on ordinary turns they pushed logins nobody asked for
+                hint = ledgerm.prereq_hint(result) if state["triggered"] else ""
+                if hint:
+                    result = result + "\n" + hint
+                    rec.setdefault("hints", []).append(parsed["name"])
             messages.append({"role": "tool", "content": result, "turn": turn})
             rec["calls"].append({"call": raw[:300], "valid": ok, "reason": why,
                                  "result_chars": full_chars,
                                  "result_chars_kept": len(result)})
         rec["tool_ms"] = round((time.time() - t0) * 1000, 2)
         totals["tool_ms"] += rec["tool_ms"]
+        if use_ledger and not calls and state["triggered"] and state["reminders"] < 2:
+            # completion check: is every part of the triggered earlier instruction done?
+            open_items = [p for p in state["triggered"]
+                          if not ledgerm.is_yes(ledger_ask(state, ledgerm.done_prompt(p, state["turn_calls"]),
+                                                           3, totals))]
+            if open_items:
+                state["reminders"] += 1
+                rec["reminder"] = [p["do"] for p in open_items]
+                log.write(json.dumps(rec) + "\n")
+                log.flush()
+                messages.append({"role": "user", "turn": turn, "content":
+                                 "[System check] The request is not finished yet. The instruction was: "
+                                 + " ".join(p["do"] for p in open_items)
+                                 + " Tool calls made so far: " + ("; ".join(state["turn_calls"]) or "none")
+                                 + ". Make the next tool call now."})
+                continue
+        if (use_ledger and not calls and step == 0 and not state.get("nudged")
+                and ANNOUNCE.search(strip_think(text))):
+            # announce-without-acting: the first reply only says what it will do
+            state["nudged"] = True
+            rec["nudge"] = True
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            messages.append({"role": "user", "turn": turn, "content":
+                             "[System check] You described the action but made no tool call. "
+                             "Make the tool call now."})
+            continue
         log.write(json.dumps(rec) + "\n")
         log.flush()
         if not calls:
             break
     return False, False
+
+
+def new_state(args):
+    if not getattr(args, "ledger", False) or args.oracle:
+        return None
+    return {"notebook": ledgerm.empty(), "triggered": [], "turn_calls": [], "reminders": 0,
+            "client": LlamaServerClient(args.server, cache_prompt=True, n_predict=args.ledger_predict,
+                                        slot=1)}
+
+
+def ledger_ask(state, prompt, n_predict, totals, extra=None):
+    """One short notebook-side model call (own server slot); counted in the totals."""
+    out = state["client"].complete(prompt, n_predict=n_predict, extra=extra)
+    totals["ledger_calls"] = totals.get("ledger_calls", 0) + 1
+    for k in ("prompt_tokens", "cached_tokens", "prefill_ms", "decode_ms", "wall_s"):
+        totals[k] += out.get(k) or 0
+    state.setdefault("log_calls", []).append({k: out.get(k) for k in ("prompt_tokens", "gen_tokens", "wall_s")})
+    return out["text"]
+
+
+def ledger_update(state, task_id, turn, user_msgs, tool_names, totals, log):
+    """Notebook step for a new user message: yes/no trigger check for each pending
+    item, then extraction of new facts / later-instructions (schema-forced JSON)."""
+    if state is None:
+        return
+    text_in = "\n".join(m["content"] for m in user_msgs)
+    nb = state["notebook"]
+    state["log_calls"] = []
+    triggered = [p for p in nb["pending"]
+                 if ledgerm.is_yes(ledger_ask(state, ledgerm.trigger_prompt(p, text_in), 3, totals))]
+    raw = ledger_ask(state, ledgerm.notebook_prompt(text_in), None, totals,
+                     extra={"json_schema": ledgerm.NOTEBOOK_SCHEMA})
+    facts, later, ok = ledgerm.parse(raw)
+    if not ledgerm.has_deferral(text_in):
+        # keyword gate: a "later" item is kept only if the message itself defers
+        # something (tests: "remove X, then show Y" was misread as a later item)
+        later = []
+    keep = [p for p in nb["pending"] if p not in triggered]
+    fresh = [p for p in later if p not in keep]
+    fresh_facts = [f for f in facts if f not in nb["facts"]]
+    nb = {"facts": nb["facts"] + [f for f in facts if f not in nb["facts"]],
+          "pending": keep + fresh}
+    state.update(notebook=nb, triggered=triggered, fresh=fresh, fresh_facts=fresh_facts,
+                 turn_calls=[], reminders=0, nudged=False)
+    log.write(json.dumps({"task": task_id, "turn": turn, "ledger": True, "ledger_ok": ok,
+                          "notebook": nb, "triggered": triggered, "extract_text": raw[:1500],
+                          "calls": state["log_calls"]}) + "\n")
+    log.flush()
+    if triggered:
+        print(f"  notebook: turn {turn} triggers {[p['do'] for p in triggered]}", flush=True)
 
 
 def start_turn(messages, turn, user_msgs, args, ops):
@@ -257,6 +392,8 @@ def summarize(task_id, task, args, turn_results, overflow, server_error, totals,
         "short_rule": bool(args.ctx and not args.no_short_rule),
         "shrink": bool(args.ctx and not args.no_shrink),
         "think": args.think,
+        "think_first": args.think_first,
+        "ledger": args.ledger,
         "n_predict": args.n_predict,
         "turns": len(task["question"]),
         "turns_passed": sum(turn_results),
@@ -277,7 +414,9 @@ def run_task(task_id, schemas, args, log):
     by_name = {s["name"]: s for s in schemas}
     model_env, gt_env = Env(task), Env(task)
     client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=args.cache,
-                                                         n_predict=args.n_predict)
+                                                         n_predict=args.n_predict,
+                                                         slot=0 if args.ledger else None)
+    tool_names = [s["name"] for s in schemas]
     ops = token_ops(args)
     sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
     messages = []
@@ -285,11 +424,14 @@ def run_task(task_id, schemas, args, log):
     overflow = server_error = False
     totals = new_totals()
 
+    state = new_state(args)
     for turn, user_msgs in enumerate(task["question"]):
         start_turn(messages, turn, user_msgs, args, ops)
+        ledger_update(state, task_id, turn, user_msgs, tool_names, totals, log)
         oracle_queue = [parse_call_string(c) for c in gt_turns[turn]] if args.oracle else []
         overflow, server_error = play_turn(task_id, turn, messages, schemas, by_name, model_env,
-                                           client, oracle_queue, args, ops, sys_text, totals, log)
+                                           client, oracle_queue, args, ops, sys_text, totals, log,
+                                           state=state)
         for c in gt_turns[turn]:
             name, a = parse_call_string(c)
             gt_env.execute(name, a)
@@ -318,7 +460,9 @@ def run_task_single(task_id, schemas, args, log):
     task, gt_turns = load_task(task_id)
     by_name = {s["name"]: s for s in schemas}
     client = None if args.oracle else LlamaServerClient(args.server, cache_prompt=args.cache,
-                                                         n_predict=args.n_predict)
+                                                         n_predict=args.n_predict,
+                                                         slot=0 if args.ledger else None)
+    tool_names = [s["name"] for s in schemas]
     ops = token_ops(args)
     sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
     turn_results = []
@@ -328,17 +472,20 @@ def run_task_single(task_id, schemas, args, log):
     for t in range(len(task["question"])):
         model_env, gt_env = Env(task), Env(task)
         messages = []
+        state = new_state(args)
         for prev in range(t):
             start_turn(messages, prev, task["question"][prev], args, ops)
+            ledger_update(state, task_id, prev, task["question"][prev], tool_names, totals, log)
             replay_gt_turn(messages, prev, gt_turns[prev], schemas, by_name, model_env,
                            args, ops, sys_text)
             for c in gt_turns[prev]:
                 name, a = parse_call_string(c)
                 gt_env.execute(name, a)
         start_turn(messages, t, task["question"][t], args, ops)
+        ledger_update(state, task_id, t, task["question"][t], tool_names, totals, log)
         queue = [parse_call_string(c) for c in gt_turns[t]] if args.oracle else []
         overflow, err = play_turn(task_id, t, messages, schemas, by_name, model_env, client,
-                                  queue, args, ops, sys_text, totals, log, single=True)
+                                  queue, args, ops, sys_text, totals, log, single=True, state=state)
         overflow_any |= overflow
         error_any |= err
         for c in gt_turns[t]:
@@ -382,9 +529,16 @@ def main():
                     help="with --ctx: leave out the short-reply rule")
     ap.add_argument("--no-shrink", action="store_true",
                     help="with --ctx: do not shrink finished turns (the budget guard stays on)")
+    ap.add_argument("--ledger", action="store_true",
+                    help="state controller (harness/ledger.py): notebook of facts and pending "
+                         "instructions, completion check, login hints; server needs -np 2 -kvu")
+    ap.add_argument("--ledger-predict", type=int, default=400, help="reply limit of a notebook update")
     ap.add_argument("--think", action="store_true",
                     help="Qwen3 thinking mode: the model reasons before each answer "
                          "(reply limit raised to --think-predict)")
+    ap.add_argument("--think-first", action="store_true",
+                    help="thinking only for the first model call of each turn (the decision), "
+                         "not for the replies after tool results")
     ap.add_argument("--think-predict", type=int, default=2048,
                     help="reply limit in thinking mode (reasoning + answer)")
     ap.add_argument("--single-step", action="store_true",

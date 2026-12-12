@@ -23,6 +23,12 @@
 #   STEPS="2" bash scripts/run_rerun.sh
 #   STEPS="3" FINAL="--ctx --no-short-rule" bash scripts/run_rerun.sh
 # Everything goes to results/final/ (log: results/final/run_rerun.log).
+#
+# Steps 3 and 4 name their files with NAME (default "final"), so a later setup
+# does not overwrite an earlier one. FINAL with --ledger starts the server with
+# two slots (-np 2 -kvu): slot 0 for the agent, slot 1 for the notebook checks.
+# State-controller run (Dec 12), long tasks first, then test tasks + single-step:
+#   STEPS="4 3" NAME="ledger" FINAL="--ctx --ledger --think-first --think-predict 1024" bash scripts/run_rerun.sh
 
 set -u
 cd "$(dirname "$0")/.."
@@ -34,6 +40,9 @@ OUT="$REPO/results/final"
 SESS="$OUT/sessions"
 STEPS="${STEPS:-}"
 FINAL="${FINAL:-}"
+NAME="${NAME:-final}"
+SFLAGS=""
+[[ " $FINAL " == *" --ledger "* ]] && SFLAGS="-np 2 -kvu"
 BASE=(--cache --cap 2048)          # Dec 6 setup: Q4_K_M + prompt caching + tool outputs cut to 2048
 mkdir -p "$OUT" "$SESS"
 exec > >(tee -a "$OUT/run_rerun.log") 2>&1
@@ -122,23 +131,23 @@ if want 3 || want 4; then
     echo "  ! steps 3 and 4 need the final setup, e.g. FINAL=\"--ctx --no-short-rule\""
     exit 1
   fi
-  echo "  final setup: ${BASE[*]} $FINAL (KV f16)" | tee "$OUT/final_setup.txt"
-fi
-
-if want 3; then
-  say "RERUN 3: 8 test tasks, Q8_0 vs Q4_K_M, then single-step - final setup: $FINAL"
-  # shellcheck disable=SC2086
-  served_run "$Q8" q8_test_final "" --split test "${BASE[@]}" $FINAL
-  # shellcheck disable=SC2086
-  served_run "$Q4" q4km_test_final "" --split test "${BASE[@]}" $FINAL
-  # shellcheck disable=SC2086
-  served_run "$Q4" q4km_test_single_final "" --split test --single-step "${BASE[@]}" $FINAL
+  echo "  final setup ($NAME): ${BASE[*]} $FINAL (KV f16) server: $SFLAGS" | tee "$OUT/final_setup_$NAME.txt"
 fi
 
 if want 4; then
   say "RERUN 4: 5 long tasks with the final setup: $FINAL"
   # shellcheck disable=SC2086
-  served_run "$Q4" q4km_ctx_final "" --split custom "${BASE[@]}" $FINAL
+  served_run "$Q4" "q4km_ctx_$NAME" "$SFLAGS" --split custom "${BASE[@]}" $FINAL
+fi
+
+if want 3; then
+  say "RERUN 3: 8 test tasks, Q8_0 vs Q4_K_M, then single-step - final setup: $FINAL"
+  # shellcheck disable=SC2086
+  served_run "$Q8" "q8_test_$NAME" "$SFLAGS" --split test "${BASE[@]}" $FINAL
+  # shellcheck disable=SC2086
+  served_run "$Q4" "q4km_test_$NAME" "$SFLAGS" --split test "${BASE[@]}" $FINAL
+  # shellcheck disable=SC2086
+  served_run "$Q4" "q4km_test_single_$NAME" "$SFLAGS" --split test --single-step "${BASE[@]}" $FINAL
 fi
 
 say "DONE. Results in $OUT"
