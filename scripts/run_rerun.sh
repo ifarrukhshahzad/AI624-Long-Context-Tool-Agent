@@ -29,6 +29,13 @@
 # two slots (-np 2 -kvu): slot 0 for the agent, slot 1 for the notebook checks.
 # State-controller run (Dec 12), long tasks first, then test tasks + single-step:
 #   STEPS="4 3" NAME="ledger" FINAL="--ctx --ledger --think-first --think-predict 1024" bash scripts/run_rerun.sh
+#
+#   5  lora      LoRA adapter from Colab (lora/AI624_G11_LoRA_Colab.ipynb, trained on the
+#                25 dev tasks only): merged into the F16 model, quantized to Q4_K_M with
+#                the same dev imatrix as the base Q4_K_M, then the 5 long tasks and the
+#                8 test tasks with the final setup. Copy the adapter first to
+#                ~/models/qwen3-1.7b-lora-dev.gguf. Files are named lora_q4km_*_$NAME.
+#   STEPS="5" NAME="final3" FINAL="--ctx --ledger --think-first --think-predict 1024" bash scripts/run_rerun.sh
 
 set -u
 cd "$(dirname "$0")/.."
@@ -36,6 +43,12 @@ REPO=$(pwd)
 MODELS="${MODELS:-$HOME/models}"
 Q8="$MODELS/qwen3-1.7b-q8_0.gguf"
 Q4="$MODELS/qwen3-1.7b-q4_k_m.gguf"
+F16="$MODELS/qwen3-1.7b-f16.gguf"
+IMAT="$MODELS/imatrix-qwen3-1.7b-dev.gguf"
+LORA="$MODELS/qwen3-1.7b-lora-dev.gguf"
+LORA_F16="$MODELS/qwen3-1.7b-lora-f16.gguf"
+LORA_Q4="$MODELS/qwen3-1.7b-lora-q4_k_m.gguf"
+BIN="$HOME/llama.cpp/build/bin"
 OUT="$REPO/results/final"
 SESS="$OUT/sessions"
 STEPS="${STEPS:-}"
@@ -126,9 +139,9 @@ if want 2; then
     "${BASE[@]}" --ctx --no-short-rule --no-shrink
 fi
 
-if want 3 || want 4; then
+if want 3 || want 4 || want 5; then
   if [ -z "$FINAL" ]; then
-    echo "  ! steps 3 and 4 need the final setup, e.g. FINAL=\"--ctx --no-short-rule\""
+    echo "  ! steps 3, 4 and 5 need the final setup, e.g. FINAL=\"--ctx --no-short-rule\""
     exit 1
   fi
   echo "  final setup ($NAME): ${BASE[*]} $FINAL (KV f16) server: $SFLAGS" | tee "$OUT/final_setup_$NAME.txt"
@@ -148,6 +161,25 @@ if want 3; then
   served_run "$Q4" "q4km_test_$NAME" "$SFLAGS" --split test "${BASE[@]}" $FINAL
   # shellcheck disable=SC2086
   served_run "$Q4" "q4km_test_single_$NAME" "$SFLAGS" --split test --single-step "${BASE[@]}" $FINAL
+fi
+
+if want 5; then
+  say "RERUN 5: LoRA - merge, quantize (same imatrix), 5 long tasks + 8 test tasks: $FINAL"
+  if [ ! -f "$LORA" ]; then
+    echo "  ! adapter not found: $LORA (copy the .gguf from Colab there first)"
+  else
+    [ -x "$BIN/llama-export-lora" ] || (cd "$HOME/llama.cpp" && cmake --build build --target llama-export-lora -j4)
+    "$BIN/llama-export-lora" -m "$F16" --lora "$LORA" -o "$LORA_F16" > "$OUT/lora_merge.log" 2>&1 \
+      && echo "  merged -> $LORA_F16" || echo "  ! merge failed, see $OUT/lora_merge.log"
+    IM_ARGS=(); [ -f "$IMAT" ] && IM_ARGS=(--imatrix "$IMAT")
+    "$BIN/llama-quantize" "${IM_ARGS[@]}" "$LORA_F16" "$LORA_Q4" Q4_K_M 4 > "$OUT/lora_quantize.log" 2>&1 \
+      && echo "  quantized -> $LORA_Q4 (imatrix: ${IM_ARGS[*]:-none})" || echo "  ! quantize failed, see $OUT/lora_quantize.log"
+    ls -l "$Q4" "$LORA_Q4" | tee "$OUT/lora_sizes.txt"
+    # shellcheck disable=SC2086
+    served_run "$LORA_Q4" "lora_q4km_ctx_$NAME" "$SFLAGS" --split custom "${BASE[@]}" $FINAL
+    # shellcheck disable=SC2086
+    served_run "$LORA_Q4" "lora_q4km_test_$NAME" "$SFLAGS" --split test "${BASE[@]}" $FINAL
+  fi
 fi
 
 say "DONE. Results in $OUT"
