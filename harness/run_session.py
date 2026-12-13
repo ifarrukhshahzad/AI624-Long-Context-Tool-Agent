@@ -267,19 +267,6 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             # visible part (as Qwen3's own chat template does)
             text = strip_think(text)
         calls = parse_tool_calls(text)
-        if use_ledger and len(calls) > 1:
-            # look-ups first: when a step has get_* calls followed by other calls, only the
-            # leading look-ups run now; the model makes the next calls after seeing their
-            # results (Dec 12: get_stock_info and place_order in one step, price guessed)
-            names = [(c[1] or {}).get("name", "") for c in calls]
-            k = 0
-            while k < len(names) and names[k].startswith("get_"):
-                k += 1
-            if 0 < k < len(calls):
-                rec["deferred_calls"] = [c[0][:200] for c in calls[k:]]
-                cut = text.index(calls[k][0])
-                text = text[:cut].rstrip()
-                calls = calls[:k]
         messages.append({"role": "assistant", "content": text, "turn": turn})
         rec["n_calls"] = len(calls)
         rec["calls"] = []
