@@ -53,6 +53,17 @@ NOTEBOOK_SYSTEM = (
     "account L77, then message the sister (user ID S9) exactly 'Rent paid.'\"}]}"
 )
 
+# agent rule added to the system prompt with --ledger (Dec 12 analysis: on BFCL dev and
+# test tasks the model asked the user for values a tool can give - order IDs, prices -
+# or guessed a market price; the user never answers mid-task in these sessions)
+LOOKUP_RULE = (
+    "Before asking the user for information or supplying a value yourself, check the "
+    "conversation history and earlier tool results. If a required value is not already "
+    "available and can be retrieved with an available tool, use that tool first. Do not guess, "
+    "invent, or ask the user for information that the available tools can retrieve. Ask the "
+    "user only when the information is unavailable from the conversation and the tools."
+)
+
 NOTEBOOK_SCHEMA = {
     "type": "object",
     "properties": {

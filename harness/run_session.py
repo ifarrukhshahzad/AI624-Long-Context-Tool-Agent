@@ -137,7 +137,30 @@ def token_ops(args):
     return ctxm.CharTokens()
 
 
-ANNOUNCE = re.compile(r"\b(I will|I'll|Let me|I am going to|I'm going to)\b")
+ANNOUNCE = re.compile(r"\b(I will|I'll|Let me(?! know)|I am going to|I'm going to)\b")
+
+
+CLAIM = re.compile(r"\b(placed|has been sent|was sent|have sent|cancell?ed|deposited|"
+                   r"transaction is complete|order is complete|been completed|successfully (placed|sent|added|removed))\b",
+                   re.I)
+NUM_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+
+
+def unsourced_price(args, messages):
+    """The price argument of a call, if that number appears nowhere in the user
+    messages or tool results so far (an invented value); else None."""
+    v = args.get("price") if isinstance(args, dict) else None
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None
+    for m in messages:
+        if m["role"] in ("user", "tool"):
+            for n in NUM_RE.findall(m["content"]):
+                try:
+                    if abs(float(n.replace(",", "")) - float(v)) < 1e-6:
+                        return None
+                except ValueError:
+                    pass
+    return v
 
 
 def call_key(raw):
@@ -193,6 +216,7 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
         # the notebook keeps it instead)
         think_now = args.think or (getattr(args, "think_first", False) and step == 0
                                    and not (use_ledger and state.get("fresh")))
+        plain_prompt = prompt
         if think_now:
             # Qwen3 thinking mode: end the prompt before the empty <think></think>
             # block, so the model writes its own reasoning first
@@ -219,6 +243,16 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                 print(f"  ! server error at turn {turn} step {step}: {rec['error'][:120]}")
                 return overflow, True
             text = out.pop("text")
+            if think_now and use_ledger and "</think>" not in text:
+                # the reasoning hit the reply limit before an answer: this step is
+                # asked again without thinking (Dec 12: 2 of 93 thinking steps)
+                rec["think_truncated"] = out.get("gen_tokens")
+                for k in ("prompt_tokens", "prefill_ms", "decode_ms", "cached_tokens", "wall_s"):
+                    totals[k] += out.get(k) or 0
+                totals["llm_calls"] += 1
+                out = client.complete(plain_prompt)
+                text = out.pop("text")
+                think_now = False
             rec.update(out)
             totals["llm_calls"] += 1
             totals["prompt_tokens"] += out["prompt_tokens"] or 0
@@ -233,6 +267,19 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             # visible part (as Qwen3's own chat template does)
             text = strip_think(text)
         calls = parse_tool_calls(text)
+        if use_ledger and len(calls) > 1:
+            # look-ups first: when a step has get_* calls followed by other calls, only the
+            # leading look-ups run now; the model makes the next calls after seeing their
+            # results (Dec 12: get_stock_info and place_order in one step, price guessed)
+            names = [(c[1] or {}).get("name", "") for c in calls]
+            k = 0
+            while k < len(names) and names[k].startswith("get_"):
+                k += 1
+            if 0 < k < len(calls):
+                rec["deferred_calls"] = [c[0][:200] for c in calls[k:]]
+                cut = text.index(calls[k][0])
+                text = text[:cut].rstrip()
+                calls = calls[:k]
         messages.append({"role": "assistant", "content": text, "turn": turn})
         rec["n_calls"] = len(calls)
         rec["calls"] = []
@@ -248,7 +295,16 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             ok, why = check_call(parsed, by_name)
             totals["calls"] += 1
             totals["valid"] += ok
-            if ok:
+            unsourced = use_ledger and ok and unsourced_price(parsed.get("arguments", {}), messages)
+            if unsourced:
+                # provenance check: a price must come from the user or a tool result, not
+                # from the model (Dec 12: market-price orders placed at invented prices)
+                rec.setdefault("price_rejected", []).append(parsed["name"])
+                state["price_rejected"] = parsed["name"]
+                result = json.dumps({"error": f"Not executed: price {unsourced} does not appear in the conversation "
+                                     "or in any tool result. Look up the current price with a tool "
+                                     f"first, then call {parsed['name']} again with that price."})
+            elif ok:
                 result = model_env.execute(parsed["name"], parsed.get("arguments", {}))
             else:
                 result = json.dumps({"error": f"invalid call: {why}"})
@@ -288,10 +344,43 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                                  + " Tool calls made so far: " + ("; ".join(state["turn_calls"]) or "none")
                                  + ". Make the next tool call now."})
                 continue
-        if (use_ledger and not calls and step == 0 and not state.get("nudged")
-                and ANNOUNCE.search(strip_think(text))):
-            # announce-without-acting: the first reply only says what it will do
-            state["nudged"] = True
+        after_error = use_ledger and any("-> ERROR" in c for c in state["turn_calls"])
+        rej = state.get("price_rejected") if use_ledger else None
+        if (rej and not calls and not state.get("rejected_nudged")
+                and not any(f'"name": "{rej}"' in c and c.endswith("-> ok") for c in state["turn_calls"])):
+            # follow-up of the price check: the blocked call was never made again
+            # (Dec 12, dev task 108: price looked up, then "would you like to proceed?")
+            state["rejected_nudged"] = True
+            rec["rejected_nudge"] = rej
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            messages.append({"role": "user", "turn": turn, "content":
+                             f"[System check] Your earlier {rej} call was not executed because its "
+                             "price was not looked up. If you now have the current price from a tool "
+                             f"result, call {rej} again with that price."})
+            continue
+        if (use_ledger and not calls and not state.get("claim_nudged") and state["turn_calls"]
+                and all(re.search(r'"name":\s*"get_', c) for c in state["turn_calls"])
+                and CLAIM.search(strip_think(text))):
+            # claim check: only look-ups ran in this turn, but the reply says an action was
+            # done (Dec 12, dev task 103: "You have placed an order ... complete" after
+            # get_stock_info alone)
+            state["claim_nudged"] = True
+            rec["claim_nudge"] = True
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            messages.append({"role": "user", "turn": turn, "content":
+                             "[System check] Only look-up tools have been called in this turn, so no "
+                             "action has been carried out yet. If the request needs an action, make "
+                             "that tool call now with the looked-up values."})
+            continue
+        if (use_ledger and not calls and int(state.get("nudged") or 0) < (2 if after_error else 1)
+                and (step == 0 or after_error or state["triggered"]) and ANNOUNCE.search(strip_think(text))):
+            # announce-without-acting: the reply only says what it will do - on the first
+            # step, or after a failed or rejected call in this turn (Dec 12: after the
+            # price check the model said "I will first look up the price" and stopped; on a
+            # triggered turn E said "Now, I will message Bob" after the cancel and stopped)
+            state["nudged"] = int(state.get("nudged") or 0) + 1
             rec["nudge"] = True
             log.write(json.dumps(rec) + "\n")
             log.flush()
@@ -347,7 +436,8 @@ def ledger_update(state, task_id, turn, user_msgs, tool_names, totals, log):
     nb = {"facts": nb["facts"] + [f for f in facts if f not in nb["facts"]],
           "pending": keep + fresh}
     state.update(notebook=nb, triggered=triggered, fresh=fresh, fresh_facts=fresh_facts,
-                 turn_calls=[], reminders=0, nudged=False)
+                 turn_calls=[], reminders=0, nudged=0, claim_nudged=False,
+                 price_rejected=None, rejected_nudged=False)
     log.write(json.dumps({"task": task_id, "turn": turn, "ledger": True, "ledger_ok": ok,
                           "notebook": nb, "triggered": triggered, "extract_text": raw[:1500],
                           "calls": state["log_calls"]}) + "\n")
@@ -419,6 +509,8 @@ def run_task(task_id, schemas, args, log):
     tool_names = [s["name"] for s in schemas]
     ops = token_ops(args)
     sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
+    if getattr(args, "ledger", False):
+        sys_text += " " + ledgerm.LOOKUP_RULE
     messages = []
     turn_results = []
     overflow = server_error = False
@@ -465,6 +557,8 @@ def run_task_single(task_id, schemas, args, log):
     tool_names = [s["name"] for s in schemas]
     ops = token_ops(args)
     sys_text = SYSTEM_TEXT + (" " + ctxm.SHORT_REPLY_RULE if args.ctx and not args.no_short_rule else "")
+    if getattr(args, "ledger", False):
+        sys_text += " " + ledgerm.LOOKUP_RULE
     turn_results = []
     overflow_any = error_any = False
     totals = new_totals()
