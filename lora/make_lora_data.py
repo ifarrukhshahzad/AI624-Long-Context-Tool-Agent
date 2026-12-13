@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from harness import context as ctxm                      # noqa: E402
+from harness import ledger as ledgerm                    # noqa: E402
 from harness import run_session as rs                    # noqa: E402
 from harness.bfcl_env import Env, load_task, parse_call_string  # noqa: E402
 from harness.prompt import SYSTEM_TEXT, render           # noqa: E402
@@ -53,7 +54,9 @@ def main():
         schemas = json.load(f)
     with open(os.path.join(ROOT, "configs", "bfcl_tasks.json")) as f:
         dev = [t["id"] for t in json.load(f)["tasks"] if t["split"] == "dev"]
-    sys_text = SYSTEM_TEXT + " " + ctxm.SHORT_REPLY_RULE
+    # same system prompt as the final setup on the Pi (--ctx --ledger): short-reply rule
+    # plus the look-up rule
+    sys_text = SYSTEM_TEXT + " " + ctxm.SHORT_REPLY_RULE + " " + ledgerm.LOOKUP_RULE
     render_fn = lambda msgs: render(msgs, schemas, sys_text)
     budget = args.ctx_size - args.n_predict
     run_args = argparse.Namespace(ctx=True, ctx_tool=args.ctx_tool, ctx_reply=args.ctx_reply)
