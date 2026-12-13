@@ -1,0 +1,22 @@
+{
+ "base": {
+  "custom": [
+   "5 tasks: session success 4/5, turns 39/40",
+   2.2
+  ],
+  "test": [
+   "8 tasks: session success 1/8, turns 14/31",
+   1.5
+  ]
+ },
+ "lora": {
+  "custom": [
+   "5 tasks: session success 1/5, turns 34/40",
+   0.5
+  ],
+  "test": [
+   "8 tasks: session success 4/8, turns 21/31",
+   0.3
+  ]
+ }
+}
