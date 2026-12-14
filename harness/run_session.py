@@ -73,6 +73,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 TOKENIZER = None   # set by --tokenizer (oracle runs without a server)
+TRACE = None       # set by --trace: every model prompt and raw output (LoRA training data)
 
 
 def count_tokens(server, text):
@@ -260,6 +261,11 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
             totals["decode_ms"] += out["decode_ms"] or 0
             totals["cached_tokens"] += out["cached_tokens"] or 0
             totals["wall_s"] += out["wall_s"] or 0
+            if TRACE is not None:
+                TRACE.write(json.dumps({"kind": "agent", "task": task_id, "turn": turn, "step": step,
+                                        "think": think_now, "prompt": prompt if think_now else plain_prompt,
+                                        "target": text}) + "\n")
+                TRACE.flush()
 
         rec["text"] = text[:4000]
         if think_now:
@@ -302,6 +308,8 @@ def play_turn(task_id, turn, messages, schemas, by_name, model_env, client, orac
                     err = json.loads(result).get("error") if result.lstrip().startswith("{") else None
                 except Exception:
                     err = None
+                if err:
+                    rec.setdefault("call_errors", []).append(parsed["name"])
                 state["turn_calls"].append(call_key(raw) + (f" -> ERROR {err}" if err else " -> ok"))
                 # login hints only while an earlier instruction is being carried out;
                 # on ordinary turns they pushed logins nobody asked for
@@ -397,6 +405,10 @@ def ledger_ask(state, prompt, n_predict, totals, extra=None):
     for k in ("prompt_tokens", "cached_tokens", "prefill_ms", "decode_ms", "wall_s"):
         totals[k] += out.get(k) or 0
     state.setdefault("log_calls", []).append({k: out.get(k) for k in ("prompt_tokens", "gen_tokens", "wall_s")})
+    if TRACE is not None and state.get("cur"):
+        TRACE.write(json.dumps({"kind": "ledger", "task": state["cur"][0], "turn": state["cur"][1],
+                                "n_predict": n_predict, "prompt": prompt, "target": out["text"]}) + "\n")
+        TRACE.flush()
     return out["text"]
 
 
@@ -405,6 +417,7 @@ def ledger_update(state, task_id, turn, user_msgs, tool_names, totals, log):
     item, then extraction of new facts / later-instructions (schema-forced JSON)."""
     if state is None:
         return
+    state["cur"] = (task_id, turn)
     text_in = "\n".join(m["content"] for m in user_msgs)
     nb = state["notebook"]
     state["log_calls"] = []
@@ -625,6 +638,8 @@ def main():
     ap.add_argument("--single-step", action="store_true",
                     help="ground-truth history, model plays one turn at a time")
     ap.add_argument("--tokenizer", help="tokenizer.json for exact tokens without a server")
+    ap.add_argument("--trace", action="store_true",
+                    help="also write <log>_trace.jsonl: every model prompt and raw output, for LoRA data")
     ap.add_argument("--tag", default="", help="label added to the output file names")
     ap.add_argument("--outdir", default=os.path.join(ROOT, "results", "sessions"))
     args = ap.parse_args()
@@ -659,6 +674,9 @@ def main():
         mode += "_" + args.tag
     log_path = os.path.join(args.outdir, f"{mode}_{stamp}.jsonl")
     sum_path = os.path.join(args.outdir, f"{mode}_{stamp}_summary.json")
+    if args.trace:
+        global TRACE
+        TRACE = open(os.path.join(args.outdir, f"{mode}_{stamp}_trace.jsonl"), "w")
     summaries = []
     with open(log_path, "w") as log:
         for tid in ids:

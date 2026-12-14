@@ -169,12 +169,12 @@ if want 5; then
     echo "  ! adapter not found: $LORA (copy the .gguf from Colab there first)"
   else
     [ -x "$BIN/llama-export-lora" ] || (cd "$HOME/llama.cpp" && cmake --build build --target llama-export-lora -j4)
-    "$BIN/llama-export-lora" -m "$F16" --lora "$LORA" -o "$LORA_F16" > "$OUT/lora_merge.log" 2>&1 \
-      && echo "  merged -> $LORA_F16" || echo "  ! merge failed, see $OUT/lora_merge.log"
+    "$BIN/llama-export-lora" -m "$F16" --lora "$LORA" -o "$LORA_F16" > "$OUT/lora_merge_$NAME.log" 2>&1 \
+      && echo "  merged -> $LORA_F16" || echo "  ! merge failed, see $OUT/lora_merge_$NAME.log"
     IM_ARGS=(); [ -f "$IMAT" ] && IM_ARGS=(--imatrix "$IMAT")
-    "$BIN/llama-quantize" "${IM_ARGS[@]}" "$LORA_F16" "$LORA_Q4" Q4_K_M 4 > "$OUT/lora_quantize.log" 2>&1 \
-      && echo "  quantized -> $LORA_Q4 (imatrix: ${IM_ARGS[*]:-none})" || echo "  ! quantize failed, see $OUT/lora_quantize.log"
-    ls -l "$Q4" "$LORA_Q4" | tee "$OUT/lora_sizes.txt"
+    "$BIN/llama-quantize" "${IM_ARGS[@]}" "$LORA_F16" "$LORA_Q4" Q4_K_M 4 > "$OUT/lora_quantize_$NAME.log" 2>&1 \
+      && echo "  quantized -> $LORA_Q4 (imatrix: ${IM_ARGS[*]:-none})" || echo "  ! quantize failed, see $OUT/lora_quantize_$NAME.log"
+    ls -l "$Q4" "$LORA_Q4" | tee "$OUT/lora_sizes_$NAME.txt"
     # shellcheck disable=SC2086
     served_run "$LORA_Q4" "lora_q4km_ctx_$NAME" "$SFLAGS" --split custom "${BASE[@]}" $FINAL
     # shellcheck disable=SC2086
