@@ -1,0 +1,34 @@
+{
+ "check": {
+  "base": {
+   "custom": [
+    "5 tasks: session success 4/5, turns 33/40",
+    2.5
+   ],
+   "test": [
+    "8 tasks: session success 2/8, turns 17/31",
+    1.8
+   ]
+  },
+  "lora": {
+   "custom": [
+    "5 tasks: session success 2/5, turns 31/40",
+    1.5
+   ],
+   "test": [
+    "8 tasks: session success 3/8, turns 19/31",
+    1.2
+   ]
+  }
+ },
+ "trace_runs": {
+  "dev_full": [
+   "25 tasks: session success 12/25, turns 69/106",
+   5.9
+  ],
+  "dev_single": [
+   "25 tasks: session success 10/25, turns 90/106",
+   6.0
+  ]
+ }
+}
