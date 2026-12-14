@@ -731,3 +731,126 @@ log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_
 summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_q4km_test_final3_lora_20261214_173306_summary.json
 
 === 18:04:41 DONE. Results in /home/edge/AI624-Long-Context-Tool-Agent/results/final ===
+  final setup (final3_lora2): --cache --cap 2048 --ctx --ledger --think-first --think-predict 1024 (KV f16) server: -np 2 -kvu
+
+=== 20:56:42 RERUN 5: LoRA - merge, quantize (same imatrix), 5 long tasks + 8 test tasks: --ctx --ledger --think-first --think-predict 1024 ===
+  merged -> /home/edge/models/qwen3-1.7b-lora-f16.gguf
+  quantized -> /home/edge/models/qwen3-1.7b-lora-q4_k_m.gguf (imatrix: --imatrix /home/edge/models/imatrix-qwen3-1.7b-dev.gguf)
+-rw-rw-r-- 1 edge edge 1282439840 Dec 14 21:00 /home/edge/models/qwen3-1.7b-lora-q4_k_m.gguf
+-rw-rw-r-- 1 edge edge 1282439840 Dec  2 18:04 /home/edge/models/qwen3-1.7b-q4_k_m.gguf
+  server ready after 15 s (pid 307828) flags: -np 2 -kvu
+[long_A_budget_recall]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders)
+  functional check: FAIL - bought 15 shares; budget $1,500 at 220.34 allows 6
+  -> session FAIL, turns 7/8, validity 1.0, context 5600 tokens
+[long_B_colleague_request]
+  turn 0: PASS
+  turn 1: PASS
+  notebook: turn 2 triggers ["log me into my trading account with username 'alice_w' and password 'edge624'"]
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: FAIL (differs: TradingBot.orders, TradingBot.order_counter, TradingBot.watch_list, MessageAPI.generated_ids)
+  functional check: FAIL - exact message to Catherine (USR003) not found
+  -> session FAIL, turns 7/8, validity 1.0, context 5961 tokens
+[long_C_watchlist_update]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - watchlist updated and Bob messaged
+  -> session SUCCESS, turns 8/8, validity 1.0, context 5513 tokens
+[long_D_bonus_deposit]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  turn 7: PASS
+  functional check: PASS - $2,750 bonus deposited
+  -> session SUCCESS, turns 8/8, validity 1.0, context 5331 tokens
+[long_E_cancel_and_notify]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  turn 6: PASS
+  notebook: turn 7 triggers ["cancel order 12446 and then message friend Bob (user ID USR002) exactly 'Order 12446 cancelled.'"]
+  turn 7: FAIL (differs: TradingBot.orders, MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  functional check: FAIL - order 12446 status is Pending, not Cancelled
+  -> session FAIL, turns 7/8, validity 1.0, context 5324 tokens
+
+5 tasks: session success 2/5, turns 37/40
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_q4km_ctx_final3_lora2_20261214_210051.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_q4km_ctx_final3_lora2_20261214_210051_summary.json
+  server ready after 15 s (pid 336123) flags: -np 2 -kvu
+[multi_turn_long_context_104]
+  turn 0: PASS
+  turn 1: PASS
+  -> session SUCCESS, turns 2/2, validity 1.0, context 6062 tokens
+[multi_turn_long_context_111]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  turn 3: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count)
+  -> session FAIL, turns 2/4, validity 1.0, context 3618 tokens
+[multi_turn_long_context_116]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: PASS
+  turn 3: PASS
+  turn 4: PASS
+  turn 5: PASS
+  -> session SUCCESS, turns 6/6, validity 1.0, context 4808 tokens
+[multi_turn_long_context_121]
+  turn 0: PASS
+  turn 1: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  -> session FAIL, turns 1/4, validity 1.0, context 4520 tokens
+[multi_turn_long_context_127]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  -> session FAIL, turns 2/4, validity 1.0, context 4127 tokens
+[multi_turn_long_context_132]
+  turn 0: PASS
+  turn 1: PASS
+  -> session SUCCESS, turns 2/2, validity 1.0, context 3670 tokens
+[multi_turn_long_context_141]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 4: FAIL (differs: MessageAPI.generated_ids, MessageAPI.inbox, MessageAPI.message_count, TradingBot.orders)
+  -> session FAIL, turns 2/5, validity 1.0, context 4093 tokens
+[multi_turn_long_context_146]
+  turn 0: PASS
+  turn 1: PASS
+  turn 2: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  turn 3: FAIL (differs: TradingBot.orders, TradingBot.order_counter)
+  -> session FAIL, turns 2/4, validity 1.0, context 3851 tokens
+
+8 tasks: session success 3/8, turns 19/31
+log: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_q4km_test_final3_lora2_20261214_221927.jsonl
+summary: /home/edge/AI624-Long-Context-Tool-Agent/results/final/sessions/model_lora_q4km_test_final3_lora2_20261214_221927_summary.json
+
+=== 23:21:10 DONE. Results in /home/edge/AI624-Long-Context-Tool-Agent/results/final ===

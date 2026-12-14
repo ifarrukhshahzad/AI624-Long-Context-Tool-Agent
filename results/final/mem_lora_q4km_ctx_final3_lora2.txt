@@ -1,0 +1,5 @@
+VmHWM:	 4014576 kB
+VmRSS:	 4014576 kB
+               total        used        free      shared  buff/cache   available
+Mem:            8062        3346         257           5        4640        4715
+Swap:           2047          26        2021

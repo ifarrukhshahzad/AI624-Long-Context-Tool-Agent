@@ -1,0 +1,2 @@
+-rw-rw-r-- 1 edge edge 1282439840 Dec 14 21:00 /home/edge/models/qwen3-1.7b-lora-q4_k_m.gguf
+-rw-rw-r-- 1 edge edge 1282439840 Dec  2 18:04 /home/edge/models/qwen3-1.7b-q4_k_m.gguf
