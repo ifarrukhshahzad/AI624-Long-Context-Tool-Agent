@@ -43,8 +43,8 @@ configs/    tool_schemas.json (the 30 tools), bfcl_tasks.json (33 task ids, dev/
 harness/    the agent: prompt rendering, llama-server client, BFCL environments,
             call validity check, session runner (run_session.py)
 tasks/      our 5 long tasks (make_long_tasks.py -> long_tasks.json) and their checks
-lora/       LoRA: training data from the 25 dev tasks (make_lora_data.py -> train_dev.jsonl)
-            and the Colab notebook that trains the adapter and converts it to GGUF
+lora/       LoRA: Colab notebook, training-data builders, the dev imatrix used on the Pi,
+            v1 adapter + logs in results/, v2 adapter, training data + logs in results_v2/
 scripts/    benchmarks, power logger, server start, analysis, quantization pipeline
 results/    raw results: Nov 19 baseline in results/, Dec 2 work in results/day2/,
             final work in results/final/; charts in results/figures/{,day2/,final/}
@@ -63,10 +63,13 @@ results/    raw results: Nov 19 baseline in results/, Dec 2 work in results/day2
 | scripts/run_day.sh | the Dec 2 pipeline: checks, imatrix, quantization, sweeps, agent runs |
 | scripts/analyze_day.py | tables (results/day2/summary.md) and charts for the Dec 2 runs |
 | harness/context.py | context management: short-reply rule, older turns shrunk, budget guard (run_session --ctx) |
+| harness/ledger.py | state controller (run_session --ledger): notebook of facts and pending instructions, trigger and completion checks, login hints |
 | scripts/run_final.sh | the final pipeline: KV-cache and thread sweeps, context management, Q8 vs Q4 accuracy, single-step study, LoRA |
-| scripts/analyze_final.py | tables (results/final/summary.md) and charts for the final runs |
-| lora/make_lora_data.py | LoRA training examples from the 25 dev tasks in the exact harness prompt format |
-| lora/AI624_G11_LoRA_Colab.ipynb | trains the LoRA adapter on a Colab GPU and exports it as GGUF |
+| scripts/run_rerun.sh | follow-up runs after run_final.sh: state controller, final setup (final3), LoRA merge + runs |
+| scripts/analyze_final.py | every number and chart of the final review: results/final/summary.md, results/figures/final/ |
+| lora/make_lora_data.py | LoRA v1 data: BFCL ground-truth calls of the 25 dev tasks, no reasoning (kept for the record) |
+| lora/make_trace_data.py | LoRA v2 data: the base model's own passed dev turns (run_session --trace), with its reasoning |
+| lora/AI624_G11_LoRA_Colab.ipynb | LoRA v2 on a Colab GPU: collect dev traces, train, export GGUF, quantize like the Pi, check |
 
 ## How to reproduce (on the Pi)
 
@@ -97,20 +100,25 @@ python3 -m harness.run_session --task multi_turn_long_context_122
 bash scripts/run_day.sh
 python3 scripts/analyze_day.py
 
-# final pipeline (inside tmux): steps 1-7, then step 8 once the LoRA adapter
-# from Colab is in ~/models/qwen3-1.7b-lora-dev.gguf
+# final pipeline (inside tmux): KV-cache and thread sweeps, context management, first accuracy runs
 bash scripts/run_final.sh
-STEPS="8" bash scripts/run_final.sh
-python3 scripts/analyze_final.py
 
-# LoRA training data (already in the repo; rebuild with)
-python3 lora/make_lora_data.py --tokenizer ~/models/Qwen3-1.7B/tokenizer.json
+# final setup (final3): 5 long tasks, then the 8 test tasks with Q8_0 and Q4_K_M and the
+# single-step study (about 8 hours; server with two slots, -np 2 -kvu, started by the script)
+STEPS="4 3" NAME="final3" FINAL="--ctx --ledger --think-first --think-predict 1024" bash scripts/run_rerun.sh
+
+# LoRA v2: run lora/AI624_G11_LoRA_Colab.ipynb on Colab (L4 GPU), copy the adapter to
+# ~/models/qwen3-1.7b-lora-dev.gguf, then merge, quantize with the dev imatrix and run (about 2.5 hours)
+STEPS="5" NAME="final3_lora2" FINAL="--ctx --ledger --think-first --think-predict 1024" bash scripts/run_rerun.sh
+
+# all tables and charts (runs anywhere, from the files in results/)
+python3 scripts/analyze_final.py
 ```
 
 `python3 -m harness.run_session --split custom --oracle --no-server` replays the correct answers
 for our 5 tasks and needs no model; it checks the tasks and the harness (5/5 pass).
 
-## Results so far
+## Results
 
 ### Nov 19: baseline (BF16) and F16
 
@@ -150,6 +158,56 @@ past the 16,384-token context (16,403 to 17,132 tokens) before their final quest
 server refused the request. The model's own text replies (1,500 to 2,800 tokens per task) are
 what pushed them over, and writing those replies takes most of the time. Next step: smarter
 context management.
+
+### Dec 10-15: context management, state controller, final setup, LoRA
+
+Full tables: [results/final/summary.md](results/final/summary.md) (made by scripts/analyze_final.py).
+
+**Final setup (final3):** Q4_K_M, KV cache f16, 4 threads, prompt caching, tool outputs cut to
+2048 tokens, context management (`--ctx`), state controller (`--ledger`), thinking only on the
+first model call of each turn (`--think-first --think-predict 1024`).
+
+What each step showed:
+
+- **Context management** keeps the long tasks far below the limit: with perfect answers the
+  final context drops from 13,600-15,700 to 5,200-5,600 tokens, and no run overflowed again.
+- **KV cache q8_0** saves about 840 MiB but made the agent 2.2x slower on the Pi, so f16 was kept.
+  Four threads read fastest; writing speed is flat beyond 2-3 threads.
+- **Full thinking on every step** used 4x the time and energy (538 min, 198 kJ) and passed
+  fewer turns; thinking only on the first call of each turn keeps the benefit at a fraction of
+  the cost.
+- **The state controller** keeps facts and pending instructions outside the conversation, so
+  shrinking old turns cannot remove them. It fixed the long tasks (1/5 -> 4/5) for about
+  13% more time.
+
+| Version (Pi, Qwen3-1.7B) | Long tasks: solved, turns | Long: time, energy | Test Q8_0 | Test Q4_K_M | Single-step Q4_K_M |
+|---|---|---|---|---|---|
+| Before the controller (Dec 10-11) | 1/5, 36/40 | 116 min, 47.7 kJ | 1/8, 13/31 | 0/8, 11/31 | 24/31 |
+| State controller (ledger) | 4/5, 39/40 | 129 min, 55.7 kJ | 4/8, 21/31 | 3/8, 19/31 | 25/31 |
+| **Final setup (final3)** | **4/5, 39/40** | 131 min, 56.4 kJ | **4/8, 22/31** | 2/8, 18/31 | **26/31** |
+| final3 + LoRA v1 | 1/5, 36/40 | 56 min, 26.2 kJ | - | 1/8, 16/31 | - |
+| final3 + LoRA v2 | 2/5, 37/40 | 78 min, 35.2 kJ | - | 3/8, 19/31 | - |
+
+Long tasks and test runs: Q4_K_M peaks at about 3.9-4.0 GB of memory, Q8_0 at 5.4 GB; every tool
+call in the final runs was valid; no run throttled (max 74 C). The Dec 10-11 test runs used
+KV q8_0. Two final runs (final2, final3) produced the same 14,004 tokens on the long tasks: the
+setup is deterministic on the Pi.
+
+**Task B** (follow at turn 7 what a colleague asked at turn 0, then reply to her) fails in every
+version at turn 7: the colleague's user id never appears in the conversation, and the model sends
+the reply to the wrong person.
+
+**LoRA** (rank 16, 2 epochs, 25 BFCL dev tasks only; merged and quantized with the same imatrix):
+
+- v1 was trained on BFCL's ground-truth calls with a fixed "Done." reply and no reasoning. The
+  model stopped thinking (empty reasoning on 37/37 first calls) and stopped after one call:
+  2.2x faster, clearly less accurate.
+- v2 was trained on the base model's own passed dev turns, with its reasoning. It is 29% faster
+  with 27% less energy (long + test), equal to base on the test tasks (they differ on one turn
+  of one task), but it still skips its reasoning more often than base (28/37 vs 10/37 first
+  calls on the long tasks), which broke tasks A and E at turn 7.
+- Conclusion: with 25 short dev tasks, LoRA trades accuracy for speed; the state controller
+  gives the accuracy. The final setup uses no adapter.
 
 ## AI use
 
