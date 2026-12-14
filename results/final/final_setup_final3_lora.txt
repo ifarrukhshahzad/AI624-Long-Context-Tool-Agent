@@ -1,0 +1,1 @@
+  final setup (final3_lora): --cache --cap 2048 --ctx --ledger --think-first --think-predict 1024 (KV f16) server: -np 2 -kvu
